@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { formatDay, formatMoment } from '../domain/dates';
+import { formatMoment } from '../domain/dates';
 import { displayName, resolveId } from '../domain/names';
 import { recordsOf } from '../domain/records';
 import { relationsOf } from '../domain/relations';
@@ -10,6 +10,7 @@ import { Avatar, useDeptStyle } from './parts/Avatar';
 import { Icon } from './parts/Icon';
 import { PersonRow } from './parts/PersonRow';
 import { PhotoThumb } from './parts/PhotoThumb';
+import { TaskRow } from './parts/TaskRow';
 import { RelationsDialog } from './RelationsDialog';
 
 function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
@@ -95,14 +96,7 @@ function Card({ id }: { id: Id }) {
         )}
         {!!open.length && (
           <Section title="還沒完成">
-            <ul className="plain">
-              {open.map((t) => (
-                <li key={t.id} className="open-task">
-                  <span className="two-line"><strong>{t.content}</strong><span className="muted">{t.direction === 'byMe' ? '我交辦的' : '交辦給我的'}</span></span>
-                  {t.dueDate && <strong className={t.dueDate < today ? 'late' : ''}>{formatDay(t.dueDate, today)}</strong>}
-                </li>
-              ))}
-            </ul>
+            <ul>{open.map((t) => <TaskRow key={t.id} task={t} note={t.direction === 'byMe' ? '我交辦的' : '交辦給我的'} calendar={false} />)}</ul>
           </Section>
         )}
         <Section title="關係" action={<button className="btn plain" aria-label="編輯關係" onClick={() => setEditing(true)}>編輯</button>}>

@@ -11,7 +11,9 @@ import { PersonForm } from './ui/PersonForm';
 import { PersonScreen } from './ui/PersonScreen';
 import { RecordScreen } from './ui/RecordScreen';
 import { go, useRoute, type Route } from './ui/route';
+import { SearchScreen } from './ui/SearchScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
+import { TasksScreen } from './ui/TasksScreen';
 
 function useWide(): boolean {
   const query = '(min-width: 1000px)';
@@ -49,6 +51,8 @@ function Side({ route }: { route: Route }) {
 function Main({ route }: { route: Route }) {
   switch (route.name) {
     case 'record': return <RecordScreen key={route.id ?? ''} id={route.id} />;
+    case 'search': return <SearchScreen />;
+    case 'tasks': return <TasksScreen />;
     case 'settings': return <SettingsScreen />;
     case 'check': return <CheckScreen />;
     default: return <MapScreen />;
