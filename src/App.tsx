@@ -4,6 +4,7 @@ import { loadPrefs } from './data/prefs';
 import { init } from './data/repo';
 import { purgeExpired } from './sync/purge';
 import { returned } from './sync/returned';
+import { Badge } from './ui/badge';
 import { CheckScreen } from './ui/CheckScreen';
 import { DataProvider, useData } from './ui/data';
 import { MapScreen } from './ui/MapScreen';
@@ -110,5 +111,5 @@ export function App() {
       </main>
     );
   }
-  return <DataProvider><Shell /></DataProvider>;
+  return <DataProvider><Badge /><Shell /></DataProvider>;
 }

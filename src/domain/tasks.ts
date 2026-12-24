@@ -12,6 +12,13 @@ export function overdueDays(task: Task, todayStr: string): number {
   return task.doneAt || !task.dueDate ? 0 : Math.max(0, daysBetween(task.dueDate, todayStr));
 }
 
+/** 圖示上的數字：今天到期和逾期、還沒完成的，兩個方向都算。 */
+export function dueCount(tasks: Task[], todayStr: string): { today: number; late: number } {
+  const due = tasks.filter((t) => !t.doneAt && !t.deletedAt && t.dueDate && t.dueDate <= todayStr);
+  const late = due.filter((t) => t.dueDate! < todayStr).length;
+  return { today: due.length - late, late };
+}
+
 /** 每個人未完成的交辦數，兩個方向都算。 */
 export function openCounts(tasks: Task[], people: ReadonlyMap<Id, Person>): Map<Id, number> {
   const out = new Map<Id, number>();

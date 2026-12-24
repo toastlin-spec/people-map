@@ -19,7 +19,7 @@ type Placed = Todo & { start: number; end: number };
 const CLAUSE = /[^，。；！？,;!?\n]+/g;
 const BREAK = /[，。；！？,;!?\n]/;
 const PUNCTUATION = /^[，。；！？,;!?\n]/;
-const BEFORE = /^(?:之前|以前|前)/;
+const BEFORE = /^(?:下班)?(?:之前|以前|前)/;
 
 const ASK_BEFORE = /(?:請|叫|要|麻煩|拜託)$/;
 const WITH_BEFORE = /(?:跟|和)$/;

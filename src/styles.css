@@ -188,6 +188,17 @@ details[open] summary::before { content: '－'; }
 .search h2 { margin-bottom: 8px; }
 .rows .entry { padding: 12px 0; }
 
+/* 圖示上的數字 */
+.switch { width: 100%; min-height: 48px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.switch input { flex: none; appearance: none; width: 54px; height: 32px; margin: 0; border: 2px solid var(--muted); border-radius: 16px; background: none; position: relative; cursor: pointer; }
+.switch input::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--muted); }
+.switch input:checked { border-color: var(--ink); background: var(--ink); }
+.switch input:checked::after { left: 25px; background: var(--bg); }
+.badge-demo { width: fit-content; max-width: 100%; padding: 18px; border-radius: 14px; background: var(--soft); display: flex; align-items: center; gap: 18px; }
+.badge-demo span { flex: none; width: 66px; height: 66px; position: relative; }
+.badge-demo img { width: 100%; height: 100%; border-radius: 15px; }
+.badge-demo i { min-width: 28px; height: 28px; padding: 0 6px; border-radius: 14px; position: absolute; right: -9px; top: -9px; background: #c92a2a; color: #fff; font: 700 17px/28px system-ui; text-align: center; }
+
 /* 每週回顧 */
 .week-nav { margin: 0 -12px; display: flex; align-items: center; justify-content: space-between; }
 .week-nav strong { font-size: 18px; }

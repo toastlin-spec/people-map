@@ -10,6 +10,7 @@ import { displayName, ownName } from '../domain/names';
 import type { ConflictCopy, EntityMap, EntityType, Id } from '../domain/types';
 import { KEEP_MS } from '../sync/purge';
 import { hasUnsynced, lastSyncAt, unsyncedCount } from '../sync/sync';
+import { BadgeSection, clearBadge } from './badge';
 import { useData } from './data';
 import { Confirm, Dialog } from './parts/Dialog';
 import { InstallHint } from './parts/InstallHint';
@@ -124,7 +125,7 @@ function Deleted() {
 
 function ClearDevice() {
   const [ask, setAsk] = useState<{ risky: boolean } | null>(null);
-  const clear = () => void clearDevice().then(() => {
+  const clear = () => void clearBadge().then(clearDevice).then(() => {
     location.hash = '';
     location.reload();
   });
@@ -155,6 +156,7 @@ export function SettingsScreen() {
       <header className="page-head"><h1>設定</h1></header>
       <InstallHint always />
       <DriveSection />
+      <BadgeSection />
       <OldVersions />
       <Deleted />
       {fallback && (

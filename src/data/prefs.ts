@@ -16,8 +16,10 @@ interface Prefs {
   oldTodosSeen: boolean;
   /** 已經提醒過回顧的那週，以週一的日期表示。 */
   weekSeen: string;
+  /** 在 App 圖示顯示到期件數。 */
+  badge: boolean;
 }
-export const prefs: Prefs = { speechFallback: false, speechWorked: false, linked: false, authRedirect: false, installSeen: false, oldTodosSeen: false, weekSeen: '' };
+export const prefs: Prefs = { speechFallback: false, speechWorked: false, linked: false, authRedirect: false, installSeen: false, oldTodosSeen: false, weekSeen: '', badge: false };
 const KEYS = Object.keys(prefs) as (keyof Prefs)[];
 
 /** 從這個時間起，寫對話時就會自動加入待辦；更早的對話要另外找。 */

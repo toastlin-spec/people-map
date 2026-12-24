@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { byId, person, task } from '../test/factory';
-import { calendarUrl, openCounts, overdueDays, sortTasks } from './tasks';
+import { calendarUrl, dueCount, openCounts, overdueDays, sortTasks } from './tasks';
 
 const T = '2026-12-24';
 it('逾期排最前，其次依期限，沒有期限的最後', () => {
@@ -28,4 +28,8 @@ it('日曆連結帶入內容、對象與全天日期', () => {
   const q = new URL(u).searchParams;
   expect([q.get('action'), q.get('text'), q.get('details')]).toEqual(['TEMPLATE', '報價單 A&B', '我交辦給阿明']);
   expect(new URL(calendarUrl(task('a', 'x', T, 'toMe'), '阿明')).searchParams.get('details')).toBe('我要做，和阿明有關');
+});
+it('到期件數：今天和逾期，兩個方向都算；未來、沒期限、完成、刪除的不算', () => {
+  const list = [task('1', '', T), task('2', '', '2026-12-01', 'toMe'), task('3', '', '2026-12-25'), task('4', '', null), task('5', '', T, 'byMe', { doneAt: 1 }), task('6', '', T, 'byMe', { deletedAt: 1 })];
+  expect(dueCount(list, T)).toEqual({ today: 1, late: 1 });
 });
