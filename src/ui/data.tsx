@@ -4,7 +4,7 @@ import { db } from '../data/db';
 import { departmentColors, type DeptColor } from '../domain/colors';
 import { today } from '../domain/dates';
 import { lastContacts } from '../domain/records';
-import type { Id, Person, RecordEntity, Relation, Task } from '../domain/types';
+import type { Id, Person, Place, RecordEntity, Relation, Task } from '../domain/types';
 
 export interface Data {
   /** 含已刪除的人，用來顯示名稱；列表請用 alive。 */
@@ -14,6 +14,8 @@ export interface Data {
   relations: Relation[];
   records: RecordEntity[];
   tasks: Task[];
+  /** 手動移動過的人在地圖上的位置。 */
+  places: ReadonlyMap<Id, Place>;
   colors: Map<string, DeptColor>;
   today: string;
 }
@@ -40,10 +42,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const relations = useLiveQuery(() => db.relation.toArray());
   const records = useLiveQuery(() => db.record.toArray());
   const tasks = useLiveQuery(() => db.task.toArray());
+  const placeRows = useLiveQuery(() => db.place.toArray());
+  const places = useMemo(() => placeRows && new Map(placeRows.filter((p) => !p.deletedAt).map((p) => [p.id, p])), [placeRows]);
   const day = useToday();
 
   const data = useMemo<Data | null>(() => {
-    if (!people || !relations || !records || !tasks) return null;
+    if (!people || !relations || !records || !tasks || !places) return null;
     const map = new Map(people.map((p) => [p.id, p]));
     const last = lastContacts(records, map);
     const at = (p: Person) => last.get(p.id) ?? p.createdAt;
@@ -53,10 +57,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       relations,
       records,
       tasks,
+      places,
       colors: departmentColors(people),
       today: day,
     };
-  }, [people, relations, records, tasks, day]);
+  }, [people, relations, records, tasks, places, day]);
 
   return data && <Context value={data}>{children}</Context>;
 }

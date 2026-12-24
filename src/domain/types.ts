@@ -59,6 +59,12 @@ export interface Photo extends Base {
   ownerId: Id;
 }
 
+/** 手動移動後的位置，id 就是人物的 id。原點是「我」，上下拉長前的座標。 */
+export interface Place extends Base {
+  x: number;
+  y: number;
+}
+
 export interface ConflictCopy extends Base {
   entityType: EntityType;
   entityId: Id;
@@ -72,6 +78,7 @@ export interface EntityMap {
   record: RecordEntity;
   task: Task;
   photo: Photo;
+  place: Place;
   conflictCopy: ConflictCopy;
 }
 export type EntityType = keyof EntityMap;

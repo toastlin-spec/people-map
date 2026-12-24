@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { clearPlaces, movePerson } from '../data/repo';
 import { formatMoment } from '../domain/dates';
-import { layoutMap, type MapNode } from '../domain/layout';
+import { carried, layoutMap, type MapNode, type Point } from '../domain/layout';
 import { displayName, resolveId } from '../domain/names';
 import { recordsOf } from '../domain/records';
 import { relationsOf } from '../domain/relations';
@@ -8,10 +9,11 @@ import { openCounts } from '../domain/tasks';
 import { ME, type Id } from '../domain/types';
 import { useData } from './data';
 import { Avatar, deptStyle } from './parts/Avatar';
+import { Confirm } from './parts/Dialog';
 import { Icon } from './parts/Icon';
 import { jobOf } from './parts/PersonRow';
 import { go } from './route';
-import { usePanZoom, type View } from './usePanZoom';
+import { usePanZoom, type NodeDrag, type View } from './usePanZoom';
 
 const groupName = (department: string) => department || '未分部門';
 
@@ -29,13 +31,14 @@ function fitted(nodes: MapNode[], width: number, height: number): View {
 }
 
 export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | null }) {
-  const { people, relations, tasks, colors } = useData();
+  const { people, relations, tasks, colors, places } = useData();
+  const stretchY = wide ? 1 : 1.25;
   const [expanded, setExpanded] = useState(kept.expanded);
   const [tapped, setTapped] = useState(kept.selected);
 
   const layout = useMemo(
-    () => layoutMap({ people: [...people.values()], relations, expanded, stretchY: wide ? 1 : 1.25 }),
-    [people, relations, expanded, wide],
+    () => layoutMap({ people: [...people.values()], relations, expanded, stretchY, places }),
+    [people, relations, expanded, stretchY, places],
   );
   const at = useMemo(() => new Map(layout.nodes.map((n) => [n.id, n])), [layout]);
   const badges = useMemo(() => openCounts(tasks, people), [tasks, people]);
@@ -58,10 +61,49 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
       .filter((n): n is MapNode => !!n && n.id !== me.parentId && n.parentId !== me.id);
   }, [selected, at, relations, people]);
 
+  const [drag, setDrag] = useState<{ id: Id; to: Point; dropped: boolean } | null>(null);
+  /** 剛移動的人和原本的位置，用來復原。 */
+  const [moved, setMoved] = useState<{ id: Id; before: Point | null } | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const live = useMemo(() => drag && at.has(drag.id) ? carried(layout, drag.id, drag.to, stretchY) : null, [drag, layout, at, stretchY]);
+  const pos = (id: string): Point => live?.get(id) ?? at.get(id)!;
+  // 存好的位置讀回來後，才放掉拖曳中的位置，圓圈不會閃回原處
+  useEffect(() => setDrag((d) => (d?.dropped ? null : d)), [places]);
+  useEffect(() => {
+    if (!moved) return;
+    const timer = setTimeout(() => setMoved(null), 8000);
+    return () => clearTimeout(timer);
+  }, [moved]);
+  const target = (id: Id, dx: number, dy: number): Point => ({ x: at.get(id)!.x + dx, y: at.get(id)!.y + dy });
+  const onNode = useRef<NodeDrag>(null!);
+  onNode.current = {
+    move: (id, dx, dy) => {
+      if (!at.has(id)) return;
+      setTapped(null);
+      setMoved(null);
+      setDrag({ id, to: target(id, dx, dy), dropped: false });
+    },
+    drop: (id, dx, dy) => {
+      if (!at.has(id)) return setDrag(null);
+      const to = target(id, dx, dy);
+      const old = places.get(id);
+      setDrag({ id, to, dropped: true });
+      movePerson(id, { x: to.x, y: to.y / stretchY })
+        .then(() => setMoved({ id, before: old ? { x: old.x, y: old.y } : null }))
+        .catch(() => setDrag(null));
+    },
+    cancel: () => setDrag(null),
+  };
+  const undo = () => {
+    setMoved(null);
+    if (moved) void movePerson(moved.id, moved.before);
+  };
+  const movedCount = [...places.keys()].filter((id) => people.get(id) && !people.get(id)!.deletedAt).length;
+
   const box = useRef<HTMLElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const cardBox = useRef<HTMLDivElement>(null);
-  const { view, touched, show } = usePanZoom(box, world, kept.view ?? { x: 0, y: 0, k: 1 });
+  const { view, touched, show } = usePanZoom(box, world, kept.view ?? { x: 0, y: 0, k: 1 }, onNode);
   const fit = useCallback(() => {
     const b = box.current!;
     touched.current = false;
@@ -107,6 +149,8 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
     else if (wide) go(`#person-${n.id}`);
     else setTapped(n.id === tapped ? null : n.id);
   };
+  const act = useRef({ pick, reveal });
+  act.current = { pick, reveal };
   const clear = () => (wide ? personId && go('#map') : setTapped(null));
 
   const color = (department: string) => deptStyle(colors.get(department) ?? colors.get('')!);
@@ -123,35 +167,17 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
         <section className="map" ref={box} aria-label="關係圖" onClick={(e) => { if (!(e.target as Element).closest('button')) clear(); }}>
           <div className="map-world" ref={world}>
             <svg aria-hidden="true" width="1" height="1">
-              {layout.ringRadii.map((r) => <ellipse key={r} rx={r} ry={r * (wide ? 1 : 1.25)} />)}
+              {layout.ringRadii.map((r) => <ellipse key={r} rx={r} ry={r * stretchY} />)}
               {layout.edges.map((e) => {
-                const [a, b] = [at.get(e.from)!, at.get(e.to)!];
+                const [a, b] = [pos(e.from), pos(e.to)];
                 const on = !path || (path.has(e.from) && path.has(e.to)) || e.from === selected || e.to === selected;
                 return <line key={e.to} x1={a.x} y1={a.y} x2={b.x} y2={b.y} style={color(e.department)} opacity={on ? 1 : 0.12} />;
               })}
-              {selected && cross.map((n) => <line key={n.id} className="cross" x1={at.get(selected)!.x} y1={at.get(selected)!.y} x2={n.x} y2={n.y} />)}
+              {selected && cross.map((n) => <line key={n.id} className="cross" x1={pos(selected).x} y1={pos(selected).y} x2={pos(n.id).x} y2={pos(n.id).y} />)}
             </svg>
             {layout.nodes.map((n) => {
-              const count = badges.get(n.id) ?? 0;
-              const name = n.kind === 'group' ? groupName(n.department) : displayName(n.id, people);
-              const size = n.kind === 'me' ? 72 : n.kind === 'group' ? 64 : n.ring === 1 ? 48 : 44;
-              const label = n.kind === 'me' ? (name === '我' ? '我' : `我，${name}`) : n.kind === 'group' ? `${name}，${n.count} 人` : count ? `${name}，${count} 件未完成` : name;
-              return (
-                <button
-                  key={n.id}
-                  className={`node ${n.kind}`}
-                  style={{ ...color(n.department), left: n.x, top: n.y - size / 2, opacity: !lit || lit.has(n.id) ? 1 : 0.25 }}
-                  aria-label={label}
-                  aria-pressed={n.kind === 'person' ? n.id === selected : undefined}
-                  onClick={() => pick(n)}
-                  onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) reveal(n); }}
-                >
-                  {n.kind === 'group' ? <span className="bubble">{n.count}</span> : <Avatar person={people.get(n.id)!} size={size} />}
-                  {n.kind !== 'me' && <span className="node-name">{name}</span>}
-                  {n.kind === 'person' && n.department && <span className="node-dept">{n.department}</span>}
-                  {n.kind === 'person' && count > 0 && <span className="badge">{count}</span>}
-                </button>
-              );
+              const { x, y } = live?.get(n.id) ?? n;
+              return <NodeButton key={n.id} n={n} x={x} y={y} faded={!!lit && !lit.has(n.id)} pressed={n.id === selected} held={drag?.id === n.id} count={badges.get(n.id) ?? 0} act={act} />;
             })}
           </div>
         </section>
@@ -168,12 +194,28 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
           <p className="map-start">按麥克風記下第一個人</p>
         ) : (
           <>
-            {!selected && <p className="map-hint">點一個人，看他和誰有關係</p>}
-            {!(selected && !wide) && <button className="btn outline map-home" onClick={fit}>回到我</button>}
+            {moved ? (
+              <p className="map-moved" role="status">已移動<button className="btn plain" onClick={undo}>復原</button></p>
+            ) : !selected && !drag && !movedCount && <p className="map-hint">點圓圈看最近的互動<br />拖曳圓圈可以換位置</p>}
+            {!(selected && !wide) && (
+              <div className="map-tools">
+                <button className="btn outline" onClick={fit}>回到我</button>
+                {movedCount > 0 && <button className="btn outline" onClick={() => setResetting(true)}>自動排列</button>}
+              </div>
+            )}
           </>
         )}
         {selected && !wide && <div ref={cardBox} className="small-card-box"><SmallCard id={selected} count={badges.get(selected) ?? 0} /></div>}
       </div>
+      {resetting && (
+        <Confirm
+          title="恢復自動排列？"
+          text={`你移動過的 ${movedCount} 個人會回到自動排列的位置。`}
+          action="恢復"
+          onYes={() => { setResetting(false); setMoved(null); void clearPlaces(); }}
+          onNo={() => setResetting(false)}
+        />
+      )}
       {!!layout.unlinked.length && (
         <section className="unlinked" aria-label="未連結">
           <h2>未連結</h2>
@@ -188,14 +230,52 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
   );
 }
 
+/** 拖曳時每一格畫面都會更新位置，所以沒有移動的人不重畫。 */
+const NodeButton = memo(function NodeButton({ n, x, y, faded, pressed, held, count, act }: {
+  n: MapNode; x: number; y: number; faded: boolean; pressed: boolean; held: boolean; count: number;
+  act: RefObject<{ pick(n: MapNode): void; reveal(n: MapNode): void }>;
+}) {
+  const { people, colors } = useData();
+  const name = n.kind === 'group' ? groupName(n.department) : displayName(n.id, people);
+  const size = n.kind === 'me' ? 72 : n.kind === 'group' ? 64 : n.ring === 1 ? 48 : 44;
+  const label = n.kind === 'me' ? (name === '我' ? '我' : `我，${name}`) : n.kind === 'group' ? `${name}，${n.count} 人` : count ? `${name}，${count} 件未完成` : name;
+  return (
+    <button
+      className={`node ${n.kind} ${held ? 'held' : ''}`}
+      style={{ ...deptStyle(colors.get(n.department) ?? colors.get('')!), left: x, top: y - size / 2, opacity: faded ? 0.25 : 1 }}
+      aria-label={label}
+      aria-pressed={n.kind === 'person' ? pressed : undefined}
+      data-person={n.kind === 'person' ? n.id : undefined}
+      onClick={() => act.current.pick(n)}
+      onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) act.current.reveal(n); }}
+    >
+      {n.kind === 'group' ? <span className="bubble">{n.count}</span> : <Avatar person={people.get(n.id)!} size={size} />}
+      {n.kind !== 'me' && <span className="node-name">{name}</span>}
+      {n.kind === 'person' && n.department && <span className="node-dept">{n.department}</span>}
+      {n.kind === 'person' && count > 0 && <span className="badge">{count}</span>}
+    </button>
+  );
+});
+
+const RECENT = 3;
+
 function SmallCard({ id, count }: { id: Id; count: number }) {
   const { people, records, today } = useData();
-  const last = useMemo(() => recordsOf(id, records, people)[0], [id, records, people]);
-  const text = last && (last.content || (last.photoIds.length ? '留下了相片' : '交辦了事情'));
+  const all = useMemo(() => recordsOf(id, records, people), [id, records, people]);
   return (
     <section className="small-card" aria-label="人物小卡">
       <p><strong>{displayName(id, people)}</strong> <span>{jobOf(people.get(id)!)}</span></p>
-      <p className="small-last">{last ? `${formatMoment(last.occurredAt, today)}　${text}` : '還沒有往來記錄'}</p>
+      {all.length ? (
+        <ul>
+          {all.slice(0, RECENT).map((r) => (
+            <li key={r.id}>
+              <b>{formatMoment(r.occurredAt, today)}</b>
+              <span className="small-text">{r.content || (r.photoIds.length ? '留下了相片' : '交辦了事情')}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p>還沒有往來記錄</p>}
+      {all.length > RECENT && <p><span>還有 {all.length - RECENT} 次更早的互動</span></p>}
       {count > 0 && <p>{count} 件還沒完成</p>}
       <a className="btn" href={`#person-${id}`}>打開人物卡</a>
     </section>

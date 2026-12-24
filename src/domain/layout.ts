@@ -11,11 +11,17 @@ export interface MapNode {
   department: string;
   /** 泡泡代表的人數，含外圈；其他節點為 1。 */
   count: number;
+  /** 手動移動過。 */
+  placed: boolean;
 }
 export interface MapEdge {
   from: string;
   to: string;
   department: string;
+}
+export interface Point {
+  x: number;
+  y: number;
 }
 export interface MapLayout {
   nodes: MapNode[];
@@ -40,6 +46,8 @@ interface Input {
   expanded: ReadonlySet<string>;
   /** 直式畫面把上下拉長，1 以上。 */
   stretchY: number;
+  /** 手動移動過的人，座標是上下拉長前的值。 */
+  places?: ReadonlyMap<Id, Point & { updatedAt: number }>;
   collapseAbove?: number;
 }
 
@@ -102,7 +110,41 @@ function groupFirstRing(root: Tree, collapse: boolean, expanded: ReadonlySet<str
   });
 }
 
-export function layoutMap({ people, relations, expanded, stretchY, collapseAbove = 30 }: Input): MapLayout {
+/** 上層從 from 移到 to 時，下層維持相對的角度和距離跟著走，才會留在上層的外側。 */
+function carry(child: Point, from: Point, to: Point): Point {
+  const angle = Math.atan2(child.y, child.x) - Math.atan2(from.y, from.x) + Math.atan2(to.y, to.x);
+  const r = Math.max(0, Math.hypot(child.x, child.y) - Math.hypot(from.x, from.y) + Math.hypot(to.x, to.y));
+  return { x: r * Math.cos(angle), y: r * Math.sin(angle) };
+}
+
+/** 有人被移動過時，把重疊的人沿著離開「我」的方向推開。排在前面的優先留在原處。 */
+function settle(spots: { at: Point; auto: Point }[]): void {
+  const done: Point[] = [{ x: 0, y: 0 }];
+  for (const s of spots) {
+    const out = Math.hypot(s.at.x, s.at.y) > 1 ? s.at : s.auto;
+    const angle = Math.atan2(out.y, out.x);
+    let r = Math.hypot(s.at.x, s.at.y);
+    while (done.some((d) => Math.hypot(d.x - s.at.x, d.y - s.at.y) < NODE_GAP - 1e-6)) {
+      r += NODE_GAP / 6;
+      s.at = { x: r * Math.cos(angle), y: r * Math.sin(angle) };
+    }
+    done.push(s.at);
+  }
+}
+
+/** 拖曳途中的位置：被拖的人移到 to，外側沒有自己位置的人跟著走。 */
+export function carried(layout: MapLayout, id: string, to: Point, stretchY: number): Map<string, Point> {
+  const flat = (p: Point) => ({ x: p.x, y: p.y / stretchY });
+  const old = new Map(layout.nodes.map((n) => [n.id, flat(n)]));
+  const now = new Map([[id, flat(to)]]);
+  for (const n of layout.nodes) {
+    const parent = n.parentId && now.get(n.parentId);
+    if (parent && !n.placed && n.id !== id) now.set(n.id, carry(old.get(n.id)!, old.get(n.parentId!)!, parent));
+  }
+  return new Map([...now].map(([k, p]) => [k, k === id ? to : { x: p.x, y: p.y * stretchY }]));
+}
+
+export function layoutMap({ people, relations, expanded, stretchY, places, collapseAbove = 30 }: Input): MapLayout {
   const { root, unlinked } = buildTree(people, relations);
   const collapsing = size(root) - 1 > collapseAbove;
   groupFirstRing(root, collapsing, expanded);
@@ -141,10 +183,24 @@ export function layoutMap({ people, relations, expanded, stretchY, collapseAbove
     ringRadii.push(Math.max(needed, ring === 1 ? FIRST_RING : ringRadii[ring - 2] + RING_STEP));
   }
 
+  // 上層一定排在下層前面，所以算到下層時，上層的位置已經確定
+  const spots = new Map<string, { at: Point; auto: Point; movedAt: number }>();
+  for (const { t, parent, angle } of placed) {
+    const r = t.ring ? ringRadii[t.ring - 1] : 0;
+    const auto = { x: r * Math.cos(angle), y: r * Math.sin(angle) };
+    const own = places?.get(t.id);
+    const up = parent && spots.get(parent.id);
+    const at = own ? { x: own.x, y: own.y } : up && up.at !== up.auto ? carry(auto, up.auto, up.at) : auto;
+    spots.set(t.id, { at, auto, movedAt: own ? own.updatedAt : -1 });
+  }
+  if (placed.some(({ t }) => places?.has(t.id))) {
+    settle([...spots].filter(([id]) => id !== ME).map(([, s]) => s).sort((a, b) => b.movedAt - a.movedAt));
+  }
+
   return {
-    nodes: placed.map(({ t, parent, angle }) => {
-      const r = t.ring ? ringRadii[t.ring - 1] : 0;
-      return { id: t.id, kind: t.kind, x: r * Math.cos(angle), y: r * Math.sin(angle) * stretchY, ring: t.ring, parentId: parent?.id ?? null, department: t.department, count: t.count };
+    nodes: placed.map(({ t, parent }) => {
+      const { x, y } = spots.get(t.id)!.at;
+      return { id: t.id, kind: t.kind, x, y: y * stretchY, ring: t.ring, parentId: parent?.id ?? null, department: t.department, count: t.count, placed: !!places?.has(t.id) };
     }),
     edges: placed.flatMap(({ t, parent }) => (parent ? [{ from: parent.id, to: t.id, department: t.department }] : [])),
     unlinked,

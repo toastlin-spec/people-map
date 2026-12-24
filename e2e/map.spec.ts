@@ -75,7 +75,7 @@ test('點「我」可以填自己的姓名和照片，存檔後中央顯示照�
 test('手機：點人後相關的人不變淡、其他人變淡，小卡可以打開人物卡，點空白處取消', async ({ page, isMobile }) => {
   test.skip(!isMobile);
   await seed(page, rows);
-  await expect(page.getByText('點一個人，看他和誰有關係')).toBeVisible();
+  await expect(page.getByText('點圓圈看最近的互動')).toBeVisible();
   await node(page, '阿明，2 件未完成').click();
   await expect(small(page)).toContainText(/阿明.*採購部專員.*今天 14:32.*請他給新機台報價單/s);
   await expect.poll(() => opacity(node(page, 'Lisa'))).toBeLessThan(0.5);
@@ -97,23 +97,111 @@ test('完成交辦後，地圖上的數量減少', async ({ page }) => {
   await expect(node(page, '阿明，1 件未完成')).toBeVisible();
 });
 
-test('拖曳會移動地圖，而且不會誤點人物；可以回到我', async ({ page }) => {
+const drag = async (page: Page, from: { x: number; y: number }, dx: number, dy: number) => {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx / 2, from.y + dy / 2, { steps: 4 });
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 4 });
+  await page.mouse.up();
+};
+
+test('拖曳空白處會移動整張地圖；可以回到我', async ({ page }) => {
   await seed(page, rows);
   const me = node(page, /^我/);
   const before = await center(me);
-  const from = await center(node(page, 'Lisa'));
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 30, from.y + 40, { steps: 4 });
-  await page.mouse.move(from.x + 60, from.y + 90, { steps: 4 });
-  await page.mouse.up();
+  const box = (await map(page).boundingBox())!;
+  await drag(page, { x: box.x + 20, y: box.y + 20 }, 60, 90);
   const after = await center(me);
   expect(after.x - before.x).toBeCloseTo(60, 0);
   expect(after.y - before.y).toBeCloseTo(90, 0);
-  await expect(small(page)).toBeHidden();
-  await expect(page).toHaveURL(/\/(#map)?$/);
   await page.getByRole('button', { name: '回到我' }).click();
   await expect.poll(async () => Math.round((await center(me)).x)).toBe(Math.round(before.x));
+});
+
+test('拖曳圓圈可以換位置：外圈的人跟著走，其他人不動，不算點擊，重新打開後仍在', async ({ page }) => {
+  await seed(page, rows);
+  const [me, a, w, lisa] = [/^我/, /^阿明/, '王副總', 'Lisa'].map((n) => node(page, n));
+  const was = { me: await center(me), a: await center(a), w: await center(w), lisa: await center(lisa) };
+  await drag(page, was.a, -90, 40);
+  const now = await center(a);
+  expect(now.x - was.a.x).toBeCloseTo(-90, 0);
+  expect(now.y - was.a.y).toBeCloseTo(40, 0);
+  expect((await center(w)).x).toBeLessThan(was.w.x - 40);
+  expect(await center(me)).toEqual(was.me);
+  expect(await center(lisa)).toEqual(was.lisa);
+  await expect(small(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/(#map)?$/);
+  await expect(page.getByRole('button', { name: '復原' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: '自動排列' })).toBeVisible();
+  const [m2, a2] = [await center(me), await center(a)];
+  // 重新打開時倍率可能不同，比較方向：原本在正上方，現在在左上
+  expect(a2.x).toBeLessThan(m2.x - 40);
+});
+
+test('移動後可以復原', async ({ page }) => {
+  await seed(page, rows);
+  const lisa = node(page, 'Lisa');
+  const was = await center(lisa);
+  await drag(page, was, 30, 70);
+  await page.getByRole('button', { name: '復原' }).click();
+  await expect.poll(() => center(lisa)).toEqual(was);
+  await expect(page.getByRole('button', { name: '復原' })).toBeHidden();
+  await expect(page.getByRole('button', { name: '自動排列' })).toBeHidden();
+});
+
+test('自動排列：確認後所有人回到原位', async ({ page }) => {
+  await seed(page, rows);
+  const lisa = node(page, 'Lisa');
+  const was = await center(lisa);
+  await drag(page, was, 20, 60);
+  await drag(page, await center(node(page, '小陳')), 20, -40);
+  await page.getByRole('button', { name: '自動排列' }).click();
+  await expect(page.getByRole('dialog')).toContainText('2 個人');
+  await page.getByRole('dialog').getByRole('button', { name: '恢復' }).click();
+  await expect.poll(() => center(lisa)).toEqual(was);
+});
+
+test('有照片的人也可以拖曳', async ({ page }) => {
+  await page.goto('/#new-person');
+  await page.getByLabel('簡稱').fill('阿明');
+  await page.getByLabel('照片').setInputFiles(PNG);
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByRole('heading', { name: '阿明' })).toBeVisible();
+  await page.goto('/#map');
+  await expect(node(page, '阿明').locator('img')).toBeVisible();
+  const was = await center(node(page, '阿明'));
+  const me = await center(node(page, /^我/));
+  await drag(page, { x: was.x, y: was.y - 25 }, 60, 50);
+  expect((await center(node(page, '阿明'))).x - was.x).toBeCloseTo(60, 0);
+  expect(await center(node(page, /^我/))).toEqual(me);
+});
+
+test('拖曳圓圈途中放上第二指時改成縮放，圓圈回到原位', async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await seed(page, rows);
+  const a = await center(node(page, 'Lisa'));
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...xy: [number, number][]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: xy.map(([x, y], id) => ({ x, y, id })) });
+  await send('touchStart', [a.x, a.y]);
+  await send('touchMove', [a.x + 30, a.y + 30]);
+  await expect.poll(async () => Math.round((await center(node(page, 'Lisa'))).x - a.x)).toBe(30);
+  await send('touchStart', [a.x + 30, a.y + 30], [a.x + 30, a.y + 130]);
+  await send('touchEnd');
+  await expect.poll(async () => Math.round((await center(node(page, 'Lisa'))).x - a.x)).toBe(0);
+  await expect(page.getByRole('button', { name: '自動排列' })).toBeHidden();
+});
+
+test('小卡列出最近 3 次互動，更早的到人物卡看', async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  const at = (d: number) => new Date(2026, 11, d, 9, 0).getTime();
+  await seed(page, { ...rows, record: [24, 23, 20, 11, 3].map((d) => record(`r${d}`, ['ming'], `第 ${d} 天的事`, { occurredAt: at(d) })) });
+  await node(page, /^阿明/).click();
+  await expect(small(page).getByRole('listitem')).toHaveText([/今天.*第 24 天的事/, /12\/23.*第 23 天的事/, /第 20 天的事/]);
+  await expect(small(page)).toContainText('還有 2 次更早的互動');
+  await small(page).getByRole('link', { name: '打開人物卡' }).click();
+  await expect(page.getByText('第 3 天的事')).toBeVisible();
 });
 
 test('滾輪以游標為中心縮放，並有上下限', async ({ page, isMobile }) => {

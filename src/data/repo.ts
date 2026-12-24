@@ -122,6 +122,23 @@ export function mergePerson(fromId: Id, intoId: Id): Promise<void> {
   });
 }
 
+/** 記住人物在地圖上的位置；null 代表回到自動位置。 */
+export function movePerson(id: Id, to: { x: number; y: number } | null): Promise<void> {
+  return db.transaction('rw', db.place, db.meta, async () => {
+    const old = await db.place.get(id);
+    if (!to) {
+      if (old && !old.deletedAt) await write('place', id, { deletedAt: Date.now() });
+    } else if (old) await write('place', id, { ...to, deletedAt: null });
+    else await insert('place', to, id);
+  });
+}
+
+export function clearPlaces(): Promise<void> {
+  return db.transaction('rw', db.place, db.meta, async () => {
+    for (const p of await db.place.toArray()) if (!p.deletedAt) await write('place', p.id, { deletedAt: Date.now() });
+  });
+}
+
 export interface TaskInput {
   id?: Id;
   personId: Id;

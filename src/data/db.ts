@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { ConflictCopy, Id, Person, Photo, RecordEntity, Relation, Task } from '../domain/types';
+import type { ConflictCopy, Id, Person, Photo, Place, RecordEntity, Relation, Task } from '../domain/types';
 
 export interface BlobRow {
   id: Id;
@@ -23,6 +23,7 @@ export class PeopleMapDb extends Dexie {
   record!: Table<RecordEntity, Id>;
   task!: Table<Task, Id>;
   photo!: Table<Photo, Id>;
+  place!: Table<Place, Id>;
   conflictCopy!: Table<ConflictCopy, Id>;
   blobs!: Table<BlobRow, Id>;
   base!: Table<BaseRow, string>;
@@ -41,6 +42,7 @@ export class PeopleMapDb extends Dexie {
       base: 'key',
       meta: 'key',
     });
+    this.version(2).stores({ place: 'id' });
   }
 }
 

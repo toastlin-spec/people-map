@@ -17,8 +17,15 @@ interface Point {
   y: number;
 }
 
-/** 拖曳、雙指與滾輪縮放。直接改 transform，不經過 React，人多時才順暢。 */
-export function usePanZoom(box: RefObject<HTMLElement | null>, world: RefObject<HTMLElement | null>, initial: View) {
+/** 拖曳人物；dx、dy 是從按下到現在的距離，已換算成地圖座標。 */
+export interface NodeDrag {
+  move(id: string, dx: number, dy: number): void;
+  drop(id: string, dx: number, dy: number): void;
+  cancel(): void;
+}
+
+/** 按住有 data-person 的節點拖曳是移動那個人，按住其他地方是移動地圖。拖曳、雙指與滾輪縮放。直接改 transform，不經過 React，人多時才順暢。 */
+export function usePanZoom(box: RefObject<HTMLElement | null>, world: RefObject<HTMLElement | null>, initial: View, onNode: RefObject<NodeDrag>) {
   const view = useRef(initial);
   const dragged = useRef(false);
   /** 使用者自己移動過，之後就不再自動調整。 */
@@ -34,6 +41,8 @@ export function usePanZoom(box: RefObject<HTMLElement | null>, world: RefObject<
   }, [world]);
 
   useEffect(() => {
+    /** 正被按住的人。 */
+    let held: string | null = null;
     const el = box.current!;
     const pointers = new Map<number, Point>();
     let start = { view: view.current, mid: { x: 0, y: 0 }, spread: 0 };
@@ -55,11 +64,23 @@ export function usePanZoom(box: RefObject<HTMLElement | null>, world: RefObject<
       show({ k, x: to.x - ((from.x - v.x) * k) / v.k, y: to.y - ((from.y - v.y) * k) / v.k });
     };
 
+    const moved = (): [number, number] => {
+      const { mid } = gesture();
+      return [(mid.x - start.mid.x) / view.current.k, (mid.y - start.mid.y) / view.current.k];
+    };
+
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return;
-      if (!pointers.size) dragged.current = false;
+      if (!pointers.size) {
+        dragged.current = false;
+        held = (e.target as Element).closest<HTMLElement>('[data-person]')?.dataset.person ?? null;
+      }
       pointers.set(e.pointerId, at(e));
-      if (pointers.size > 1) dragged.current = true;
+      if (pointers.size > 1) {
+        if (held && dragged.current) onNode.current.cancel();
+        held = null;
+        dragged.current = true;
+      }
       restart();
     };
     const drag = (e: PointerEvent) => {
@@ -71,13 +92,26 @@ export function usePanZoom(box: RefObject<HTMLElement | null>, world: RefObject<
         dragged.current = true;
         el.setPointerCapture(e.pointerId);
       }
+      if (held) {
+        touched.current = true;
+        onNode.current.move(held, ...moved());
+        return;
+      }
       move(start.view, start.mid, now.mid, start.spread ? clamp((start.view.k * now.spread) / start.spread) : start.view.k);
     };
     const up = (e: PointerEvent) => {
-      if (pointers.delete(e.pointerId)) restart();
+      if (!pointers.has(e.pointerId)) return;
+      if (held && dragged.current) {
+        if (e.type === 'pointerup') onNode.current.drop(held, ...moved());
+        else onNode.current.cancel();
+      }
+      held = null;
+      pointers.delete(e.pointerId);
+      restart();
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (held && dragged.current) return;
       const v = view.current;
       move(v, at(e), at(e), clamp(v.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))));
     };
@@ -102,7 +136,7 @@ export function usePanZoom(box: RefObject<HTMLElement | null>, world: RefObject<
       el.removeEventListener('wheel', wheel);
       el.removeEventListener('click', click, true);
     };
-  }, [box, show]);
+  }, [box, show, onNode]);
 
   return { view, touched, show };
 }

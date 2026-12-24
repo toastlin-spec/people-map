@@ -215,6 +215,9 @@ details[open] summary::before { content: '－'; }
 .map-world line.cross { stroke: var(--ink); stroke-width: 4; stroke-dasharray: 1 8; }
 .node { position: absolute; width: 92px; margin-left: -46px; padding: 0; border: 0; background: none; line-height: 1.25; display: flex; flex-direction: column; align-items: center; transition: opacity 0.15s; cursor: pointer; }
 .node .avatar, .bubble { box-sizing: border-box; }
+.node img { pointer-events: none; }
+.node.held { z-index: 1; cursor: grabbing; }
+.node.held .avatar { box-shadow: 0 6px 18px rgb(0 0 0 / 0.35); }
 .node[aria-pressed='true'] .avatar { background: var(--yellow); color: #16181d; }
 .node.me .avatar { font-weight: 900; font-size: 24px !important; }
 .bubble { width: 64px; height: 64px; border-radius: 50%; background: var(--dept); color: var(--on-dept); font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
@@ -225,13 +228,18 @@ details[open] summary::before { content: '－'; }
 .map-chips { position: absolute; left: 12px; right: 12px; top: 0; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
 .map-chips .chip { padding: 0 12px; gap: 6px; background: var(--bg); pointer-events: auto; cursor: pointer; }
 .map-start { position: absolute; inset: auto 20px 18%; text-align: center; font-size: 18px; font-weight: 700; pointer-events: none; }
-.map-hint { position: absolute; right: 16px; bottom: 26px; width: 132px; font-size: 14px; color: var(--muted); text-align: right; pointer-events: none; }
-.map-home { position: absolute; left: 16px; bottom: 26px; min-height: 44px; padding: 0 14px; background: var(--bg); }
+.map-hint { position: absolute; right: 16px; bottom: 26px; font-size: 14px; color: var(--muted); text-align: right; pointer-events: none; }
+.map-tools { position: absolute; left: 16px; bottom: 26px; display: flex; gap: 8px; }
+.map-tools .btn { min-height: 44px; padding: 0 14px; background: var(--bg); }
+.map-moved { position: absolute; right: 16px; bottom: 26px; min-height: 44px; padding-left: 16px; border-radius: 12px; background: light-dark(#16181d, #2b303a); color: #ffffff; display: flex; align-items: center; }
+.map-moved .btn { min-height: 44px; padding: 0 16px 0 12px; color: #ffd43b; }
 .small-card-box { position: absolute; inset: auto 12px 28px; }
 .small-card { padding: 14px 16px; border-radius: 14px; background: light-dark(#16181d, #2b303a); color: #ffffff; font-size: 15px; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .small-card strong { margin-right: 6px; font-size: 20px; }
 .small-card span { color: #d5dae1; }
-.small-last { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.small-card ul { max-height: 34dvh; margin: 4px 0; display: grid; gap: 8px; overflow-y: auto; }
+.small-card li b { display: block; font-size: 14px; }
+.small-card .small-text { color: #ffffff; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .small-card .btn { margin-top: 8px; font-size: 16px; }
 .unlinked { flex: none; padding: 6px 0 24px 20px; border-top: 1px solid var(--line); background: var(--bg); }
 .unlinked h2 { font-size: 14px; }

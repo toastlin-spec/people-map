@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { me, person, relation } from '../test/factory';
-import { layoutMap, NODE_GAP, type MapLayout } from './layout';
+import { carried, layoutMap, NODE_GAP, type MapLayout } from './layout';
 import type { Person, Relation } from './types';
 
 const none: ReadonlySet<string> = new Set();
@@ -112,4 +112,56 @@ it('500 人的排列少於 50ms', () => {
   const t0 = performance.now();
   run(people, relations, { collapseAbove: Infinity });
   expect(performance.now() - t0).toBeLessThan(50);
+});
+
+const closest = ({ nodes }: MapLayout) => {
+  let min = Infinity;
+  for (let i = 0; i < nodes.length; i++) for (let k = 0; k < i; k++) min = Math.min(min, Math.hypot(nodes[i].x - nodes[k].x, nodes[i].y - nodes[k].y));
+  return min;
+};
+const spot = (id: string, x: number, y: number, updatedAt = 1): [string, { x: number; y: number; updatedAt: number }] => [id, { x, y, updatedAt }];
+const trio = { people: [person('ming'), person('wang'), person('li')], relations: [knows('ming'), knows('li', 2), relation('boss', 'wang', 'ming')] };
+
+it('手動移動過的人放在指定位置，其他人不動；直式畫面只拉長上下', () => {
+  const [before, after] = [run(trio.people, trio.relations), run(trio.people, trio.relations, { places: new Map([spot('li', 60, 400)]) })];
+  expect(node(after, 'li')).toMatchObject({ x: 60, y: 400, placed: true });
+  expect(node(after, 'ming')).toEqual(node(before, 'ming'));
+  expect(node(run(trio.people, trio.relations, { places: new Map([spot('li', 60, 400)]), stretchY: 1.25 }), 'li')).toMatchObject({ x: 60, y: 500 });
+});
+it('外圈的人跟著上層走，仍然在他的外側；自己移動過的人不跟著走', () => {
+  // ming 原本在正上方，移到右邊 300 的地方；wang 原本在他外側 110
+  const l = run(trio.people, trio.relations, { places: new Map([spot('ming', 300, 0)]) });
+  expect(node(l, 'wang').x).toBeCloseTo(410);
+  expect(node(l, 'wang').y).toBeCloseTo(0);
+  const both = run(trio.people, trio.relations, { places: new Map([spot('ming', 300, 0), spot('wang', -300, 0)]) });
+  expect(node(both, 'wang')).toMatchObject({ x: -300, y: 0 });
+});
+it('移到別人身上時，最後移動的人留在原處，其他人讓開；移到「我」身上時會讓到旁邊', () => {
+  const l = run(trio.people, trio.relations, { places: new Map([spot('li', 200, 0, 1), spot('ming', 210, 0, 2)]) });
+  expect(node(l, 'ming')).toMatchObject({ x: 210, y: 0 });
+  expect(closest(l)).toBeGreaterThanOrEqual(NODE_GAP - 1e-6);
+  const onMe = run(trio.people, trio.relations, { places: new Map([spot('ming', 0, 0)]) });
+  expect(node(onMe, 'me')).toMatchObject({ x: 0, y: 0 });
+  expect(closest(onMe)).toBeGreaterThanOrEqual(NODE_GAP - 1e-6);
+});
+it('500 人中移動了 40 人，仍不重疊，也少於 50ms', () => {
+  const { people, relations } = random(500);
+  const places = new Map(Array.from({ length: 40 }, (_, i) => spot(`p${i * 7}`, (i % 8) * 60 - 200, Math.floor(i / 8) * 60 - 150, i)));
+  const go = () => run(people, relations, { collapseAbove: Infinity, places });
+  go();
+  const t0 = performance.now();
+  const l = go();
+  expect(performance.now() - t0).toBeLessThan(50);
+  expect(l.nodes).toHaveLength(501);
+  expect(l.nodes.filter((n) => n.placed)).toHaveLength(40);
+  expect(closest(l)).toBeGreaterThanOrEqual(NODE_GAP - 1e-6);
+});
+it('拖曳途中：被拖的人在手指下，外圈的人跟著走，放開後位置相同', () => {
+  const l = run(trio.people, trio.relations, { stretchY: 1.25 });
+  const moving = carried(l, 'ming', { x: 300, y: 100 }, 1.25);
+  expect([...moving.keys()]).toEqual(['ming', 'wang']);
+  expect(moving.get('ming')).toEqual({ x: 300, y: 100 });
+  const dropped = run(trio.people, trio.relations, { stretchY: 1.25, places: new Map([spot('ming', 300, 80)]) });
+  expect(moving.get('wang')!.x).toBeCloseTo(node(dropped, 'wang').x);
+  expect(moving.get('wang')!.y).toBeCloseTo(node(dropped, 'wang').y);
 });

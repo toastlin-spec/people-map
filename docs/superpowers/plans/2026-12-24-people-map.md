@@ -479,6 +479,17 @@ test('電腦版點人時，右側顯示人物卡，地圖留在左側');
 - [ ] **Step 1: 寫失敗的測試** — 空白欄位由被合併者補上，已有的值不變；標籤取聯集；線索兩者都有時以「、」相連；記錄、交辦、關係、相片都算在合併後的人身上；不能合併自己，也不能把「我」合併到別人；A→B 後再 B→C，A 的記錄出現在 C；合併前的確認畫面並列兩人資料。
 - [ ] **Step 2: 執行，確認失敗** → **Step 3: 實作**（單一交易；只改兩個人物，不改寫其他資料，讀取時以 `resolveId` 對應）→ **Step 4: 執行，確認通過**，Commit `合併人物`
 
+### Task 12b: 拖曳圓圈、最近的互動（檢查點 3 的回饋）
+
+**Files:** Modify: `src/domain/{types,layout}.ts`、`src/data/{db,repo}.ts`、`src/ui/{data,MapScreen,usePanZoom}`、`e2e/map.spec.ts`；Create: `src/data/place.test.ts`
+
+**Interfaces:** 新增資料種類 `place`（資料庫版本 2），任務 13–16 的同步要一併包含；`place` 不產生 `conflictCopy`，較新的直接採用。
+```ts
+export interface Place extends Base { x: number; y: number }            // id = 人物 id
+export function movePerson(id: Id, to: { x: number; y: number } | null): Promise<void>;  // null：回到自動位置
+export function clearPlaces(): Promise<void>;
+```
+
 **🟡 檢查點 3（需要你）：** 確認地圖好不好看、好不好用。
 
 ---
