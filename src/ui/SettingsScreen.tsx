@@ -12,6 +12,7 @@ import { KEEP_MS } from '../sync/purge';
 import { hasUnsynced, lastSyncAt, unsyncedCount } from '../sync/sync';
 import { useData } from './data';
 import { Confirm, Dialog } from './parts/Dialog';
+import { InstallHint } from './parts/InstallHint';
 import { explain, prepareSync, startSync, useSync } from './syncer';
 
 function DriveSection() {
@@ -152,6 +153,7 @@ export function SettingsScreen() {
   return (
     <div className="page settings">
       <header className="page-head"><h1>設定</h1></header>
+      <InstallHint always />
       <DriveSection />
       <OldVersions />
       <Deleted />

@@ -25,6 +25,8 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => server.close());
 
+test.describe.configure({ mode: 'serial' });
+
 test('有新版本時先詢問，不會自己重新整理；按更新後才換版，草稿仍在', async ({ page }) => {
   await page.goto(`http://localhost:${(server.address() as AddressInfo).port}/`);
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -32,7 +34,7 @@ test('有新版本時先詢問，不會自己重新整理；按更新後才換�
   await expect(page.getByRole('button', { name: '更新' })).toBeHidden();
   await page.evaluate(() => { (window as never as { __same: boolean }).__same = true; });
 
-  version = 2;
+  version++;
   // 手機上 App 常常只是切到背景，回到前景時要檢查有沒有新版
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByText('有新版本')).toBeVisible();
@@ -48,4 +50,18 @@ test('有新版本時先詢問，不會自己重新整理；按更新後才換�
   await expect(page.getByText('有新版本')).toBeHidden();
   await page.getByRole('link', { name: '語音記錄' }).click();
   await expect(page.getByLabel('聊了什麼')).toHaveValue('寫到一半');
+});
+
+test('填寫人物資料時不顯示更新，避免按下後內容消失', async ({ page }) => {
+  await page.goto(`http://localhost:${(server.address() as AddressInfo).port}/`);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  version++;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('有新版本')).toBeVisible();
+  await page.evaluate(() => { location.hash = '#new-person'; });
+  await page.getByLabel('姓名').fill('王小美');
+  await expect(page.getByText('有新版本')).toBeHidden();
+  await page.getByRole('button', { name: '返回' }).click();
+  await expect(page.getByText('有新版本')).toBeVisible();
 });

@@ -23,3 +23,12 @@ it('部門色上的文字用對比較高的顏色', () => {
   expect(textOn('#1864d6')).toBe('#ffffff');
   expect(textOn('#74a9ff')).toBe('#16181d');
 });
+it('每個部門色上的文字，深淺色對比都至少 4.5:1', () => {
+  const L = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  };
+  const all = [...departmentColors(Array.from({ length: 8 }, (_, i) => person(`p${i}`, { department: `部門${i}`, createdAt: i }))).values()].flatMap((c) => [c.light, c.dark]);
+  const low = all.filter((c) => Math.max(L(c), L(textOn(c))) / Math.min(L(c), L(textOn(c))) < 4.5);
+  expect(low).toEqual([]);
+});

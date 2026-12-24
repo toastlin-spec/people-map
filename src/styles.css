@@ -199,6 +199,13 @@ details[open] summary::before { content: '－'; }
 .compare th:first-child { width: 76px; padding-left: 0; color: var(--muted); font-weight: 400; }
 .compare td.dropped { color: var(--muted); text-decoration: line-through; }
 
+/* 加到主畫面 */
+.install { flex: none; padding: 14px 20px 16px; background: light-dark(#eef1f4, #2b303a); font-size: 15px; display: grid; gap: 8px; justify-items: start; }
+.install h2 { font-size: 17px; }
+.install ol { margin: 0; padding-left: 1.4em; list-style: decimal; }
+.install .btn { min-height: 44px; }
+.settings section.install:first-of-type { width: 100%; margin-bottom: 20px; padding: 14px 16px; border-radius: 12px; border-top: 0; }
+
 /* 同步 */
 .sync-banner { flex: none; min-height: 52px; padding: 4px 12px 4px 20px; background: var(--yellow); color: #16181d; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; }
 .sync-banner p { flex: 1; min-width: 180px; font-weight: 500; display: flex; align-items: center; gap: 8px; }

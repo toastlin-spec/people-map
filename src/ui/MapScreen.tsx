@@ -11,6 +11,7 @@ import { useData } from './data';
 import { Avatar, deptStyle } from './parts/Avatar';
 import { Confirm } from './parts/Dialog';
 import { Icon } from './parts/Icon';
+import { InstallHint } from './parts/InstallHint';
 import { aboutOf } from './parts/PersonRow';
 import { SyncBanner } from './parts/SyncBanner';
 import { go } from './route';
@@ -170,6 +171,7 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
         <h1>人脈地圖</h1>
         <a className="btn plain" href="#new-person"><Icon name="plus" size={20} />新增人物</a>
       </header>
+      <InstallHint />
       <SyncBanner />
       <div className="map-area">
         <section className="map" ref={box} aria-label="關係圖" onClick={(e) => { if (!(e.target as Element).closest('button')) clear(); }}>

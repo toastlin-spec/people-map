@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GOOGLE_CLIENT_ID } from '../config';
 import { AuthError, preloadAuth, startRedirect, tokenByPopup } from '../sync/auth';
 import { returned } from '../sync/returned';
+import { isInstalled } from './device';
 import { startSpeech, type SpeechSession } from '../voice/speech';
 
 type Key = 'installed' | 'camera' | 'speech' | 'popup' | 'redirect' | 'drive';
@@ -20,8 +21,6 @@ const NAMES: Record<Key, string> = {
 const KEYS = Object.keys(NAMES) as Key[];
 const SAVED = 'check-results';
 
-const isInstalled = () =>
-  matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 const codeOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function loadSaved(): Partial<Record<Key, Result>> {

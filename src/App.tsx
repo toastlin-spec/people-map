@@ -46,6 +46,8 @@ function FormPage({ id }: { id?: string }) {
 }
 
 const isRecord = (r: Route) => r.name === 'record' || r.name === 'talk';
+/** 正在填寫的畫面，按「更新」會弄丟內容。 */
+const isForm = (r: Route) => isRecord(r) || r.name === 'edit' || r.name === 'new-person';
 const isSide = (r: Route) => r.name === 'person' || r.name === 'edit' || r.name === 'new-person';
 
 function Side({ route }: { route: Route }) {
@@ -76,10 +78,10 @@ function Shell() {
   const key = `${route.name}-${route.id ?? ''}`;
   useEffect(() => { if (!wide || !isSide(route)) scrollTo(0, 0); }, [key]);
 
-  const bare = !wide && (route.name === 'edit' || route.name === 'new-person' || isRecord(route));
+  const bare = !wide && isForm(route);
   return (
     <div className={`app ${bare ? 'bare' : ''}`}>
-      {!isRecord(route) && <UpdateBar />}
+      {!isForm(route) && <UpdateBar />}
       {!bare && <NavBar current={main.name} />}
       {(wide || !isSide(route)) && <main><Main route={main} wide={wide} personId={isSide(route) ? (route.id ?? null) : null} /></main>}
       {isSide(route) && <aside key={key} role="region" aria-label="人物卡"><Side route={route} /></aside>}

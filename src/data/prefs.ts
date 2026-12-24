@@ -10,8 +10,10 @@ interface Prefs {
   linked: boolean;
   /** 授權用整頁跳轉，不用彈出視窗。 */
   authRedirect: boolean;
+  /** 看過「加到主畫面」的說明。 */
+  installSeen: boolean;
 }
-export const prefs: Prefs = { speechFallback: false, speechWorked: false, linked: false, authRedirect: false };
+export const prefs: Prefs = { speechFallback: false, speechWorked: false, linked: false, authRedirect: false, installSeen: false };
 const KEYS = Object.keys(prefs) as (keyof Prefs)[];
 
 export async function loadPrefs(): Promise<void> {

@@ -10,7 +10,7 @@ const PALETTE: DeptColor[] = [
   { light: '#c2255c', dark: '#f783ac' },
   { light: '#0b7285', dark: '#3bc9db' },
   { light: '#6741d9', dark: '#b197fc' },
-  { light: '#2b8a3e', dark: '#69db7c' },
+  { light: '#29843b', dark: '#69db7c' },
   { light: '#a0522d', dark: '#d9a066' },
   { light: '#495057', dark: '#ced4da' },
 ];

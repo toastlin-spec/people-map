@@ -31,13 +31,17 @@ export function usePanZoom(box: RefObject<HTMLElement | null>, world: RefObject<
   /** 使用者自己移動過，之後就不再自動調整。 */
   const touched = useRef(false);
 
-  const show = useCallback((v: View) => {
+  const settling = useRef(0);
+  const show = useCallback((v: View, moving = false) => {
     view.current = v;
     const s = world.current?.style;
     if (!s) return;
     s.transform = `translate(${v.x}px, ${v.y}px) scale(${v.k})`;
-    // 縮小時文字少縮一點，仍讀得到
-    s.setProperty('--label', String(Math.min(1.25, Math.max(1, 0.87 / v.k))));
+    // 縮小時文字少縮一點，仍讀得到。所有文字都要重新排版，人多時很慢，所以停下來才調整
+    const label = () => s.setProperty('--label', String(Math.min(1.25, Math.max(1, 0.87 / v.k))));
+    clearTimeout(settling.current);
+    if (moving) settling.current = window.setTimeout(label, 150);
+    else label();
   }, [world]);
 
   useEffect(() => {
@@ -61,7 +65,7 @@ export function usePanZoom(box: RefObject<HTMLElement | null>, world: RefObject<
     /** 讓原本在 from 的點，縮放成 k 之後落在 to。 */
     const move = (v: View, from: Point, to: Point, k: number) => {
       touched.current = true;
-      show({ k, x: to.x - ((from.x - v.x) * k) / v.k, y: to.y - ((from.y - v.y) * k) / v.k });
+      show({ k, x: to.x - ((from.x - v.x) * k) / v.k, y: to.y - ((from.y - v.y) * k) / v.k }, true);
     };
 
     const moved = (): [number, number] => {

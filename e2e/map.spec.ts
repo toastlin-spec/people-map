@@ -282,6 +282,17 @@ test('滾輪以游標為中心縮放，並有上下限', async ({ page, isMobile
   await expect.poll(async () => Math.round((await center(lisa)).w)).toBe(Math.round(a.w));
 });
 
+test('縮小停下來後，姓名的字會放大一些，仍讀得到', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await seed(page, rows);
+  const name = node(page, 'Lisa').locator('.node-name');
+  await expect(name).toHaveCSS('font-size', '15px');
+  const me = await center(node(page, /^我/));
+  await page.mouse.move(me.x, me.y);
+  await page.mouse.wheel(0, 500);
+  await expect(name).toHaveCSS('font-size', '18.75px');
+});
+
 test('雙指可以縮放', async ({ page, isMobile }) => {
   test.skip(!isMobile);
   await seed(page, rows);
