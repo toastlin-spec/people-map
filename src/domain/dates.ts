@@ -26,6 +26,9 @@ export function formatDay(day: string, todayStr: string): string {
   return `${year}${m}/${d}（${'日一二三四五六'[weekday(day)]}）`;
 }
 
+/** 「12/23」，不含星期；今年以外會加上年份。 */
+export const shortDay = (day: string, todayStr: string): string => formatDay(day, todayStr).replace(/（.*/, '');
+
 /** 「今天 12/24（四）14:32」或「12/21（一）10:05」。 */
 export function formatMoment(at: number, todayStr: string): string {
   const d = new Date(at);

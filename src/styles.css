@@ -165,11 +165,11 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .tabs button { flex: 1; height: 52px; border: 0; border-bottom: 5px solid transparent; background: none; font-size: 17px; font-weight: 700; cursor: pointer; }
 .tabs button[aria-pressed='true'] { border-color: var(--ink); }
 .task { padding: 14px 0; border-bottom: 1px solid var(--line); display: flex; gap: 8px; }
-.task > div { flex: 1; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; }
+.task > div { flex: 1; min-width: 0; }
 .tick { flex: none; width: 44px; height: 44px; margin-left: -6px; padding: 6px; border: 0; background: none; cursor: pointer; }
 .tick span { width: 32px; height: 32px; border: 4px solid var(--dept); border-radius: 50%; display: flex; align-items: center; justify-content: center; }
 .tick[aria-pressed='true'] span { background: var(--dept); color: var(--on-dept); }
-.task-text { flex: 1; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; line-height: 1.5; display: grid; gap: 2px; overflow-wrap: anywhere; cursor: pointer; }
+.task-text { width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; line-height: 1.5; display: grid; gap: 2px; overflow-wrap: anywhere; cursor: pointer; }
 .task-text > strong:first-child { font-size: 18px; }
 .task.done .task-text { color: var(--muted); }
 .task.done .task-text > strong:first-child { text-decoration: line-through; }
@@ -180,7 +180,8 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .choice:has(:focus-visible) { outline: 3px solid #1864d6; outline-offset: 2px; }
 .repeats { min-width: 0; }
 .repeats p { margin-top: 8px; }
-.calendar { min-height: 44px; margin-bottom: -10px; font-size: 15px; text-underline-offset: 4px; display: flex; align-items: center; gap: 6px; }
+.task-acts { margin-bottom: -8px; display: flex; flex-wrap: wrap; gap: 0 18px; }
+.task-acts > * { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; text-decoration: underline; text-underline-offset: 4px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
 summary { min-height: 48px; font-weight: 700; display: flex; align-items: center; cursor: pointer; }
 summary::before { content: '＋'; margin-right: 6px; }
 details[open] summary::before { content: '－'; }
