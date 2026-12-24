@@ -4,3 +4,4 @@ test-results/
 playwright-report/
 .superpowers/
 *.local
+dist-e2e/
