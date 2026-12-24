@@ -27,5 +27,5 @@ it('日曆連結帶入內容、對象與全天日期', () => {
   expect(u).toContain('dates=20261231/20270101');
   const q = new URL(u).searchParams;
   expect([q.get('action'), q.get('text'), q.get('details')]).toEqual(['TEMPLATE', '報價單 A&B', '我交辦給阿明']);
-  expect(new URL(calendarUrl(task('a', 'x', T, 'toMe'), '阿明')).searchParams.get('details')).toBe('阿明交辦給我');
+  expect(new URL(calendarUrl(task('a', 'x', T, 'toMe'), '阿明')).searchParams.get('details')).toBe('我要做，和阿明有關');
 });

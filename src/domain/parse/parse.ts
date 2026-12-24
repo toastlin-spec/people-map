@@ -1,6 +1,7 @@
-import type { Direction, Id } from '../types';
+import type { Id } from '../types';
 import { findDates, type DateHit } from './dates';
 import { toTokens } from './phonetic';
+import { findTodos, type Todo } from './todos';
 
 export interface PersonRef {
   id: Id;
@@ -16,7 +17,7 @@ export interface NameHit {
 export interface Parsed {
   names: NameHit[];
   dates: DateHit[];
-  task: { direction: Direction; candidates: Id[]; content: string; dueDate: string | null } | null;
+  todos: Todo[];
 }
 
 interface Entry {
@@ -27,9 +28,7 @@ interface Entry {
 
 const LATIN = /^[a-z0-9]$/;
 
-function findNames(text: string, people: PersonRef[]): NameHit[] {
-  const tokens = toTokens(text);
-  const lower = text.split('').map((c) => c.normalize('NFKC').toLowerCase());
+function indexNames(people: PersonRef[]): Map<string, Entry[]> {
   const byFirst = new Map<string, Entry[]>();
   for (const { id, names } of people) {
     for (const name of new Set(names)) {
@@ -40,6 +39,12 @@ function findNames(text: string, people: PersonRef[]): NameHit[] {
       else byFirst.set(nameTokens[0], [e]);
     }
   }
+  return byFirst;
+}
+
+function findNames(text: string, byFirst: Map<string, Entry[]>): NameHit[] {
+  const tokens = toTokens(text);
+  const lower = text.split('').map((c) => c.normalize('NFKC').toLowerCase());
 
   const isLatin = (i: number) => LATIN.test(lower[i] ?? '');
   const sameText = (e: Entry, at: number) => lower.slice(at, at + e.tokens.length).join('') === e.literal;
@@ -68,60 +73,21 @@ function findNames(text: string, people: PersonRef[]): NameHit[] {
   for (const { start, end, entries } of all) {
     if (used.subarray(start, end).some(Boolean)) continue;
     used.fill(1, start, end);
-    const exact = entries.filter((e) => sameText(e, start));
-    out.push({ start, end, candidates: [...new Set((exact.length ? exact : entries).map((e) => e.id))] });
+    // 語音的字是猜的，不能因為字形相符就替使用者決定；只把它排在前面
+    const sure = entries.filter((e) => sameText(e, start));
+    out.push({ start, end, candidates: [...new Set([...sure, ...entries].map((e) => e.id))] });
   }
   return out.sort((a, b) => a.start - b.start);
 }
 
-const ASK_BEFORE = /(?:請|叫|要|麻煩)$/;
-const PUNCTUATION = /^[，。；！？,;!?\n]/;
-const WITH_BEFORE = /(?:跟|和)$/;
-const SAY_AFTER = /^(?:說|講|交代)/;
-const TO_ME_AFTER = /^(?:要我|叫我|請我|交代我)/;
-
-function findTask(text: string, names: NameHit[], dates: DateHit[]): Parsed['task'] {
-  for (const n of names) {
-    const before = text.slice(0, n.start);
-    const after = text.slice(n.end);
-    const toMe = TO_ME_AFTER.exec(after);
-    const say = WITH_BEFORE.test(before) ? SAY_AFTER.exec(after) : null;
-    // 「他叫阿明，在研發部」是介紹，不是交辦，所以名字後面不可直接斷句
-    const ask = ASK_BEFORE.test(before) && !PUNCTUATION.test(after);
-    if (!toMe && !say && !ask) continue;
-    const from = n.end + (toMe ?? say ?? [''])[0].length;
-    const { content, dueDate } = readTask(text, from, dates, names);
-    return content ? { direction: toMe ? 'toMe' : 'byMe', candidates: n.candidates, content, dueDate } : null;
-  }
-  return null;
+/** 名單只整理一次，之後邊打字邊找才不會卡。 */
+export function prepare(people: PersonRef[]): (text: string, todayStr: string) => Parsed {
+  const index = indexNames(people);
+  return (text, todayStr) => {
+    const names = findNames(text, index);
+    const dates = findDates(text, todayStr).filter((d) => !names.some((n) => d.start < n.end && n.start < d.end));
+    return { names, dates, todos: findTodos(text, names, dates, todayStr) };
+  };
 }
 
-/** 取第一段有內容的文字；期限可以在同一段，或前後只有期限的段落。 */
-function readTask(text: string, from: number, dates: DateHit[], names: NameHit[]): { content: string; dueDate: string | null } {
-  let dueDate: string | null = null;
-  let content = '';
-  for (const part of text.slice(from).matchAll(/[^，。；！？,;!?\n]+/g)) {
-    let at = from + part.index;
-    let end = at + part[0].length;
-    // 語音常沒有標點：「報價單王副總也在」從「某人也…」斷開
-    end = names.find((n) => n.start > at && n.end <= end && text.startsWith('也', n.end))?.start ?? end;
-    const hits = dates.filter((d) => d.start >= at && d.end <= end);
-    let rest = '';
-    for (const h of hits) {
-      rest += text.slice(at, h.start);
-      at = h.end + (/^(?:之前|以前|前)/.exec(text.slice(h.end, end))?.[0].length ?? 0);
-    }
-    rest = (rest + text.slice(at, end)).trim().replace(/^(?:給我|幫我|要|請|把)+/, '').trim();
-    if (content && rest) break;
-    dueDate ??= hits[0]?.day ?? null;
-    if (content) break;
-    content = rest;
-  }
-  return { content, dueDate };
-}
-
-export function parseUtterance(text: string, people: PersonRef[], todayStr: string): Parsed {
-  const names = findNames(text, people);
-  const dates = findDates(text, todayStr).filter((d) => !names.some((n) => d.start < n.end && n.start < d.end));
-  return { names, dates, task: findTask(text, names, dates) };
-}
+export const parseUtterance = (text: string, people: PersonRef[], todayStr: string): Parsed => prepare(people)(text, todayStr);

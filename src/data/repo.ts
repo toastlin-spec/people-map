@@ -76,10 +76,12 @@ export interface PersonInput {
   avatar?: PhotoBlobs | null;
   /** 只用於新增；收到新人物的 id，回傳要一起建立的關係。 */
   relation?(selfId: Id): Fields<'relation'>;
+  /** 只用於新增；認識時聊到的內容和待辦，和人物一起存成第一筆對話。 */
+  talk?(selfId: Id): Pick<RecordInput, 'content' | 'tasks'> | undefined;
 }
 
 export function savePerson(input: PersonInput): Promise<Id> {
-  return db.transaction('rw', db.person, db.relation, db.photo, db.blobs, db.meta, async () => {
+  return db.transaction('rw', [db.person, db.relation, db.record, db.task, db.photo, db.blobs, db.meta], async () => {
     const id = input.id ?? crypto.randomUUID();
     const old = input.id ? await db.person.get(input.id) : undefined;
     const fields: Fields<'person'> = {
@@ -98,6 +100,8 @@ export function savePerson(input: PersonInput): Promise<Id> {
     if (old) await write('person', id, { ...input.fields, avatarPhotoId: fields.avatarPhotoId });
     else await insert('person', fields, id);
     if (!old && input.relation) await insert('relation', input.relation(id));
+    const talk = old ? undefined : input.talk?.(id);
+    if (talk) await saveRecord({ ...talk, occurredAt: Date.now(), personIds: [id], photos: [] });
     return id;
   });
 }
@@ -181,6 +185,13 @@ async function insertPhoto(ownerId: Id, { full, thumb, width, height }: PhotoBlo
 
 export function addPhoto(ownerId: Id, blobs: PhotoBlobs): Promise<Id> {
   return db.transaction('rw', db.photo, db.blobs, db.meta, () => insertPhoto(ownerId, blobs));
+}
+
+/** 從以前的對話補上待辦。 */
+export function addTasks(tasks: (TaskInput & { recordId: Id })[]): Promise<void> {
+  return db.transaction('rw', db.task, db.meta, async () => {
+    for (const { id: _, ...t } of tasks) await insert('task', { ...t, doneAt: null });
+  });
 }
 
 export async function saveRecord(input: RecordInput): Promise<RecordEntity> {

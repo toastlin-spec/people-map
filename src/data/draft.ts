@@ -1,3 +1,4 @@
+import type { Handled } from '../domain/found';
 import type { Id } from '../domain/types';
 import { db } from './db';
 import type { RecordInput } from './repo';
@@ -5,14 +6,14 @@ import type { RecordInput } from './repo';
 /** 讀音相同、還沒決定是誰的名字。 */
 export interface Ask {
   candidates: Id[];
-  /** 選好後，也填入還沒有對象的交辦。 */
-  forTask: boolean;
 }
-export interface Draft {
+export interface Draft extends Handled {
   step: 'listen' | 'type' | 'review';
   text: string;
   input: RecordInput;
   asks: Ask[];
+  /** 上次整理時認出的人；再整理一次才分得出哪些是使用者自己加的或移除的。 */
+  seen?: Id[];
   savedAt: number;
 }
 

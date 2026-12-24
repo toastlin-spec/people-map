@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clearDraft, currentDraft, saveDraft, type Draft } from '../data/draft';
 import { compress, PhotoUnreadable, useBlobUrl } from '../data/photos';
 import { prefs } from '../data/prefs';
-import { remove, saveRecord, type RecordInput, type TaskInput } from '../data/repo';
-import { formatDay, toLocalInput } from '../domain/dates';
+import { remove, saveRecord, type RecordInput } from '../data/repo';
+import { today, toLocalInput } from '../domain/dates';
+import { toTask } from '../domain/found';
 import { displayName, resolveId } from '../domain/names';
-import type { parseUtterance, Parsed } from '../domain/parse/parse';
-import { directionText } from '../domain/tasks';
+import type { Parsed } from '../domain/parse/parse';
 import type { Id, PhotoBlobs } from '../domain/types';
 import { useData } from './data';
 import { cancelListening, listen, stopListening, useListening } from './listener';
@@ -16,9 +16,10 @@ import { Icon } from './parts/Icon';
 import { PersonPicker } from './parts/PersonPicker';
 import { PersonRow } from './parts/PersonRow';
 import { PhotoThumb } from './parts/PhotoThumb';
+import { find, TodoSection, type Before } from './parts/TodoSection';
+import { useParser } from './parser';
 import { PersonScreen } from './PersonScreen';
 import { go } from './route';
-import { TaskDialog } from './TaskDialog';
 
 const blank = (step: Draft['step'], text = ''): Draft => ({
   step, text, asks: [], savedAt: 0, input: { occurredAt: Date.now(), personIds: [], content: '', tasks: [], photos: [] },
@@ -28,26 +29,18 @@ const isEmpty = (d: Draft) => !d.text.trim() && !d.input.content.trim() && !d.in
 /** 先打字再用說的，兩段都留著。 */
 const append = (a: string, b: string) => [a.trim(), b].filter(Boolean).join('，');
 
-/** 讀音資料較大，只在這個畫面載入。 */
-function useParser() {
-  const { alive, today } = useData();
-  const [parse, setParse] = useState<typeof parseUtterance | null>(null);
-  useEffect(() => {
-    void import('../domain/parse/parse').then((m) => setParse(() => m.parseUtterance));
-  }, []);
-  const refs = useMemo(() => alive.map((p) => ({ id: p.id, names: [p.name, p.alias].filter(Boolean) })), [alive]);
-  return useMemo(() => parse && ((text: string) => parse(text, refs, today)), [parse, refs, today]);
-}
-
+/** 整理說的或打的內容。自己加的人、待辦都留著，移除過的人也不會再回來。 */
 function organize(d: Draft, parsed: Parsed): Draft {
-  const single = parsed.names.filter((n) => n.candidates.length === 1).map((n) => n.candidates[0]);
+  const { personIds } = d.input;
+  const found = [...new Set(parsed.names.filter((n) => n.candidates.length === 1).map((n) => n.candidates[0]))];
+  const seen = d.seen ?? [];
+  const own = personIds.filter((p) => !seen.includes(p));
+  const next = [...new Set([...found.filter((p) => !seen.includes(p) || personIds.includes(p)), ...own])];
   const asks = new Map<string, Draft['asks'][number]>();
-  const t = parsed.task;
   for (const { candidates } of parsed.names) {
-    if (candidates.length > 1) asks.set(candidates.join(), { candidates, forTask: t?.candidates.join() === candidates.join() });
+    if (candidates.length > 1 && !candidates.some((c) => next.includes(c))) asks.set([...candidates].sort().join(), { candidates });
   }
-  const tasks: TaskInput[] = t ? [{ personId: t.candidates.length === 1 ? t.candidates[0] : '', direction: t.direction, content: t.content, dueDate: t.dueDate }] : [];
-  return { ...d, step: 'review', asks: [...asks.values()], input: { ...d.input, content: d.text.trim(), personIds: [...new Set(single)], tasks } };
+  return { ...d, step: 'review', asks: [...asks.values()], seen: found, input: { ...d.input, content: d.text.trim(), personIds: next } };
 }
 
 export function RecordScreen({ id }: { id?: Id }) {
@@ -56,6 +49,10 @@ export function RecordScreen({ id }: { id?: Id }) {
 
 function EditRecord({ id }: { id: Id }) {
   const { people, records, tasks } = useData();
+  const [before] = useState(() => {
+    const r = records.find((x) => x.id === id);
+    return r && { content: r.content, day: today(new Date(r.occurredAt)) };
+  });
   const [draft, setDraft] = useState<Draft | null>(() => {
     const r = records.find((x) => x.id === id && !x.deletedAt);
     if (!r) return null;
@@ -74,6 +71,7 @@ function EditRecord({ id }: { id: Id }) {
   return (
     <Review
       draft={draft}
+      before={before}
       onChange={setDraft}
       onBack={() => (history.length > 1 ? history.back() : go('#map'))}
       onSaved={(p) => go(`#person-${p}`, true)}
@@ -128,7 +126,7 @@ export function TalkScreen({ id }: { id: Id }) {
 
 function Talk({ who }: { who: Id }) {
   const { people } = useData();
-  const parse = useParser();
+  const { parse } = useParser();
   const written = (d: Draft) => !!(d.input.content.trim() || d.input.tasks.length || d.input.photos.length);
   const { draft, setDraft, close } = useDraft(who, () => {
     const d = blank('review');
@@ -147,15 +145,14 @@ function Talk({ who }: { who: Id }) {
     back();
   };
 
-  /** 說的內容接在後面；聽出的其他人和交辦也帶進來，沒說是誰的就算他的。 */
+  /** 說的內容接在後面；提到的其他人也加進來。待辦由內容自動找出。 */
   const heard = (text: string) =>
     setDraft((d) => {
       const input = { ...d.input, content: append(d.input.content, text) };
       if (!parse) return { ...d, input };
       const o = organize({ ...blank('review'), text }, parse(text));
       const asks = o.asks.filter((a) => !a.candidates.includes(who));
-      const tasks = o.input.tasks.map((t) => (t.personId || asks.some((a) => a.forTask) ? t : { ...t, personId: who }));
-      return { ...d, asks: [...d.asks, ...asks], input: { ...input, personIds: [...new Set([...input.personIds, ...o.input.personIds])], tasks: [...input.tasks, ...tasks] } };
+      return { ...d, asks: [...d.asks, ...asks], input: { ...input, personIds: [...new Set([...input.personIds, ...o.input.personIds])] } };
     });
 
   return (
@@ -200,7 +197,7 @@ function Speak({ onHeard }: { onHeard(text: string): void }) {
 
 function NewRecord() {
   const heard = useListening();
-  const parse = useParser();
+  const { parse } = useParser();
   const { draft, setDraft, close } = useDraft('', () => blank(heard.phase === 'idle' && prefs.speechFallback ? 'type' : 'listen'), (d) => d.step !== 'listen' && !isEmpty(d));
 
   useEffect(() => {
@@ -241,7 +238,7 @@ function NewRecord() {
       failed={heard.phase === 'failed'}
       onText={(text) => setDraft({ ...draft, text })}
       onVoice={() => { listen(); setDraft({ ...draft, step: 'listen' }); }}
-      onDone={parse && (() => { cancelListening(); setDraft(organize(draft, parse(draft.text))); })}
+      onDone={!parse ? null : (() => { cancelListening(); setDraft(organize(draft, parse(draft.text))); })}
       onDiscard={isEmpty(draft) ? undefined : () => leave('#map')}
     />
   );
@@ -265,7 +262,7 @@ function Listen({ parsed, onType }: { parsed: Parsed | null; onType(): void }) {
   const { phase, text } = useListening();
   const on = phase === 'on';
   const people = new Set(parsed?.names.map((n) => n.candidates.join())).size;
-  const found = [people && `${people} 個人`, parsed?.task && '1 項交辦', parsed?.dates.length && `${parsed.dates.length} 個期限`].filter(Boolean).join('、');
+  const found = [people && `${people} 個人`, parsed?.todos.length && `${parsed.todos.length} 件待辦`, parsed?.dates.length && `${parsed.dates.length} 個期限`].filter(Boolean).join('、');
   const idle = phase === 'idle' || (phase === 'done' && !text);
   return (
     <div className="listen">
@@ -309,7 +306,7 @@ function TypeStep(p: { text: string; failed: boolean; onText(t: string): void; o
         <textarea rows={5} autoFocus value={p.text} placeholder="例如：跟阿明說，下週三前給我報價單" onChange={(e) => p.onText(e.target.value)} />
       </label>
       <button className="btn dark wide" disabled={!p.onDone} onClick={p.onDone ?? undefined}>幫我整理</button>
-      <p className="muted">一樣會找出人名、交辦和期限。</p>
+      <p className="muted">一樣會找出人名、待辦和期限。</p>
       {canSpeak() && <button className="btn plain" onClick={p.onVoice}><Icon name="mic" size={20} />{prefs.speechFallback ? '再試一次語音' : '重新用說的'}</button>}
     </div>
   );
@@ -365,13 +362,17 @@ interface ReviewProps {
   backLabel?: string;
   /** 提供時顯示「用說的」，並一開始就把游標放在內容。 */
   onHeard?(text: string): void;
+  /** 修改既有記錄時，原本存好的內容和那天的日期。 */
+  before?: Before;
 }
 
-function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, backLabel = '返回', onHeard }: ReviewProps) {
-  const { people, today } = useData();
+function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, backLabel = '返回', onHeard, before }: ReviewProps) {
+  const { people } = useData();
+  const { parse, ready } = useParser();
   const { input, asks } = draft;
   const [picking, setPicking] = useState(false);
-  const [task, setTask] = useState<number | 'new' | null>(null);
+  const todos = { tasks: input.tasks, taken: draft.taken, removed: draft.removed };
+  const found = useMemo(() => find(parse, input.content, input.personIds, { tasks: input.tasks, taken: draft.taken, removed: draft.removed }, before), [parse, draft, before]);
   const [busy, setBusy] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -388,24 +389,27 @@ function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, 
   const patch = (p: Partial<RecordInput>) => change({ ...latest.current, input: { ...latest.current.input, ...p } });
 
   const answer = (index: number, id: Id | null) => {
-    const { forTask } = asks[index];
     change({
       ...draft,
       asks: asks.filter((_, i) => i !== index),
       input: {
         ...input,
         personIds: id ? [...new Set([...input.personIds, id])] : input.personIds,
-        tasks: forTask && id ? input.tasks.map((t) => (t.personId ? t : { ...t, personId: id })) : input.tasks,
       },
     });
   };
   const addPerson = (id: Id) => {
     setPicking(false);
-    // 只有一個人時，還沒有對象的交辦就是他
+    // 只有一個人時，還沒有對象的待辦就是他
     const only = !input.personIds.length && !asks.length;
     patch({ personIds: [...new Set([...input.personIds, id])], tasks: only ? input.tasks.map((t) => (t.personId ? t : { ...t, personId: id })) : input.tasks });
   };
-  const dropPerson = (id: Id) => patch({ personIds: input.personIds.filter((p) => p !== id), tasks: input.tasks.map((t) => (t.personId === id ? { ...t, personId: '' } : t)) });
+  const dropPerson = (id: Id) => {
+    // 內容裡說了是他的事，移除後要重新選對象，不能悄悄換人
+    const named = found.fresh.filter((t) => t.candidates.length && toTask(t, input.personIds).personId === id);
+    const tasks = [...input.tasks.map((t) => (t.personId === id ? { ...t, personId: '' } : t)), ...named.map((t) => ({ ...toTask(t, []), personId: '' }))];
+    change({ ...latest.current, taken: [...(draft.taken ?? []), ...named.map((t) => t.source)], input: { ...latest.current.input, personIds: input.personIds.filter((p) => p !== id), tasks } });
+  };
 
   const addPhotos = async (files: File[]) => {
     setPhotoError('');
@@ -435,13 +439,16 @@ function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, 
   );
 
   const nothing = !input.content.trim() && !input.tasks.length && !input.photos.length;
-  const missing = asks.length ? '請先選擇是哪一位' : !input.personIds.length ? '請選擇和誰' : input.tasks.some((t) => !t.personId) ? '有一項交辦還沒選擇對象' : nothing ? '請寫下內容，或加上交辦、相片' : '';
+  const missing = asks.length ? '請先選擇是哪一位' : !input.personIds.length ? '請選擇和誰' : found.all.some((t) => !t.personId) ? '有一項待辦還沒選擇對象' : nothing ? '請寫下內容，或加上待辦、相片' : '';
 
   const save = async () => {
     setSaving(true);
     setError('');
     try {
-      const r = await saveRecord(latest.current.input);
+      const { input: now, taken, removed } = latest.current;
+      const { all } = find(await ready(), now.content, now.personIds, { tasks: now.tasks, taken, removed }, before);
+      if (all.some((t) => !t.personId)) return setSaving(false);
+      const r = await saveRecord({ ...now, tasks: all });
       onSaved(r.personIds[0]);
     } catch (e) {
       const err = e as { name?: string; inner?: { name?: string } };
@@ -495,17 +502,13 @@ function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, 
 
       {onHeard && whom}
 
-      <section aria-label="交辦">
-        <h2 className="label">交辦</h2>
-        {input.tasks.map((t, i) => (
-          <button key={t.id ?? i} className="task-card" onClick={() => setTask(i)}>
-            <strong>{t.content}</strong>
-            <span>{t.personId ? directionText(t, displayName(t.personId, people)) : '請選擇對象'}</span>
-            {t.dueDate && <span className="due"><Icon name="cal" size={20} />{formatDay(t.dueDate, today)}前</span>}
-          </button>
-        ))}
-        <button className="btn plain" onClick={() => setTask('new')}><Icon name="plus" size={20} />加交辦</button>
-      </section>
+      <TodoSection
+        content={input.content}
+        personIds={input.personIds}
+        state={todos}
+        found={found}
+        onChange={({ tasks, taken, removed }) => change({ ...latest.current, taken, removed, input: { ...latest.current.input, tasks } })}
+      />
 
       <section aria-label="相片">
         <div className="two">{picker('拍照', 'cam', true)}{picker('選相片', 'pic', false)}</div>
@@ -530,16 +533,7 @@ function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, 
       {onDelete && <button className="btn plain red" onClick={() => setDeleting(true)}>刪除記錄</button>}
 
       {picking && <PersonPicker exclude={input.personIds} allowCreate onClose={() => setPicking(false)} onPick={addPerson} />}
-      {task !== null && (
-        <TaskDialog
-          value={task === 'new' ? { personId: input.personIds.length === 1 ? input.personIds[0] : '', direction: 'byMe', content: '', dueDate: null } : input.tasks[task]}
-          suggest={input.personIds}
-          onClose={() => setTask(null)}
-          onDone={(t) => { patch({ tasks: task === 'new' ? [...input.tasks, t] : input.tasks.map((x, i) => (i === task ? t : x)) }); setTask(null); }}
-          onDelete={task === 'new' ? undefined : () => { patch({ tasks: input.tasks.filter((_, i) => i !== task) }); setTask(null); }}
-        />
-      )}
-      {deleting && <Confirm title="刪除這筆記錄？" text="它的交辦和相片也會一起刪除。" action="刪除" onNo={() => setDeleting(false)} onYes={onDelete!} />}
+      {deleting && <Confirm title="刪除這筆記錄？" text="它的待辦和相片也會一起刪除。" action="刪除" onNo={() => setDeleting(false)} onYes={onDelete!} />}
     </div>
   );
 }

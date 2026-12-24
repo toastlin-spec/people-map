@@ -60,7 +60,7 @@ strong { font-weight: 700; }
 .row { display: flex; gap: 10px; }
 
 /* 輸入 */
-input:not([type='radio'], [type='file']), select, textarea {
+input:not([type='radio'], [type='checkbox'], [type='file']), select, textarea {
   width: 100%;
   min-height: 48px;
   padding: 0 14px;
@@ -306,8 +306,14 @@ details[open] summary::before { content: '－'; }
 .chip { max-width: 100%; min-height: 48px; padding: 0 2px 0 14px; border: 3px solid var(--dept); border-radius: 24px; background: none; font-weight: 700; display: flex; align-items: center; overflow-wrap: anywhere; }
 .chip button { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .chip.add { padding: 0 16px; border: 1.5px dashed var(--muted); font-weight: 400; gap: 6px; cursor: pointer; }
-.task-card { width: 100%; margin-bottom: 8px; padding: 14px 16px; border: 0; border-radius: 12px; background: var(--yellow); color: #16181d; text-align: left; display: grid; gap: 4px; overflow-wrap: anywhere; cursor: pointer; }
+.task-card { margin-bottom: 8px; border-radius: 12px; background: var(--yellow); color: #16181d; display: flex; align-items: start; }
+.task-card > button:first-child { flex: 1; min-width: 0; padding: 14px 0 14px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; display: grid; gap: 4px; overflow-wrap: anywhere; cursor: pointer; }
+.task-card .icon-btn { flex: none; margin: 4px; color: inherit; }
 .task-card strong { font-size: 18px; }
+.todos .muted { margin-bottom: 8px; }
+.todos > .btn.plain { margin-left: -8px; }
+.check { padding: 8px 0; overflow-wrap: anywhere; }
+.check input { flex: none; }
 .due { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .record section > .btn.plain { margin-left: -8px; }
 .speaking { padding: 14px 16px; border-radius: 12px; background: var(--yellow); color: #16181d; font-size: 18px; font-weight: 700; display: grid; gap: 12px; }

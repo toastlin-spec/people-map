@@ -79,8 +79,8 @@ test('用說的：文字接在後面，聽出的交辦也帶進來', async ({ pa
   await expect(page.getByText('跟阿明說，下週三前給我報價單')).toBeVisible();
   await page.getByRole('button', { name: '說完了' }).click();
   await expect(page.getByLabel('聊了什麼')).toHaveValue('午餐時聊到，跟阿明說，下週三前給我報價單');
-  await expect(page.getByRole('region', { name: '交辦' })).toContainText(/報價單.*12\/30（三）前/s);
-  await expect(page.getByRole('button', { name: /^移除/ })).toHaveCount(1);
+  await expect(page.getByRole('region', { name: '待辦' })).toContainText(/報價單.*12\/30（三）前/s);
+  await expect(page.getByRole('button', { name: /^移除/ })).toHaveCount(2); // 對象和待辦各一
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(card(page).or(small(page)).or(page.getByRole('region', { name: '關係圖' })).first()).toBeVisible();
 });

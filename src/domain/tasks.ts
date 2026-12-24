@@ -24,7 +24,7 @@ export function openCounts(tasks: Task[], people: ReadonlyMap<Id, Person>): Map<
 }
 
 export const directionText = (task: Pick<Task, 'direction'>, name: string): string =>
-  task.direction === 'byMe' ? `我交辦給${name}` : `${name}交辦給我`;
+  task.direction === 'byMe' ? `我交辦給${name}` : `我要做，和${name}有關`;
 
 export function calendarUrl(task: Task, personName: string): string {
   const compact = (d: string) => d.replaceAll('-', '');

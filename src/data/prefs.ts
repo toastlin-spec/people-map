@@ -12,11 +12,18 @@ interface Prefs {
   authRedirect: boolean;
   /** 看過「加到主畫面」的說明。 */
   installSeen: boolean;
+  /** 以前的對話已經找過待辦。 */
+  oldTodosSeen: boolean;
 }
-export const prefs: Prefs = { speechFallback: false, speechWorked: false, linked: false, authRedirect: false, installSeen: false };
+export const prefs: Prefs = { speechFallback: false, speechWorked: false, linked: false, authRedirect: false, installSeen: false, oldTodosSeen: false };
 const KEYS = Object.keys(prefs) as (keyof Prefs)[];
 
+/** 從這個時間起，寫對話時就會自動加入待辦；更早的對話要另外找。 */
+export let todosSince = 0;
+
 export async function loadPrefs(): Promise<void> {
+  todosSince = ((await db.meta.get('todosSince'))?.value as number | undefined) ?? Date.now();
+  await db.meta.put({ key: 'todosSince', value: todosSince });
   for (const key of KEYS) prefs[key] = (await db.meta.get(key))?.value === true;
 }
 

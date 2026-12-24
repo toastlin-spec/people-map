@@ -286,7 +286,7 @@ function SmallCard({ id, count }: { id: Id; count: number }) {
             <li key={r.id}>
               <a href={`#record-${r.id}`}>
                 <b>{formatMoment(r.occurredAt, today)}</b>
-                <span className="small-text">{r.content || (r.photoIds.length ? '留下了相片' : '交辦了事情')}</span>
+                <span className="small-text">{r.content || (r.photoIds.length ? '留下了相片' : '只有待辦')}</span>
               </a>
             </li>
           ))}

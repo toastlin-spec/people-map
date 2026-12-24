@@ -24,13 +24,16 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('分頁數量只算未完成，逾期排最前，沒有期限排最後', async ({ page }) => {
-  await expect(page.getByRole('button', { name: '我交辦的 4' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '全部 5' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(items(page)).toHaveText([/測試報告.*我交辦給小陳/s, /報價單/, /年度預算.*我要做，和阿明有關/s, /合約影本/, /離職交接/]);
+  await page.getByRole('button', { name: '我交辦的 4' }).click();
   await expect(items(page)).toHaveText([/測試報告.*小陳.*12\/22（二）.*逾期 2 天/s, /報價單.*阿明.*12\/30（三）/s, /合約影本.*阿明.*沒有期限/s, /離職交接.*已刪除的人/s]);
-  await page.getByRole('button', { name: '交辦給我的 1' }).click();
+  await page.getByRole('button', { name: '我要做的 1' }).click();
   await expect(items(page)).toHaveText([/年度預算.*2027\/1\/8（五）/s]);
 });
 
 test('打勾後移到收合的已完成，可以取消', async ({ page }) => {
+  await page.getByRole('button', { name: '我交辦的 4' }).click();
   await page.getByRole('button', { name: '完成：報價單' }).click();
   await expect(page.getByRole('button', { name: '我交辦的 3' })).toBeVisible();
   await expect(done(page).first()).toBeHidden();
@@ -44,7 +47,7 @@ test('打勾後移到收合的已完成，可以取消', async ({ page }) => {
 
 test('可以修改內容、期限、對象，也可以刪除', async ({ page }) => {
   await page.getByRole('button', { name: '修改：報價單' }).click();
-  const d = page.getByRole('dialog', { name: '交辦' });
+  const d = page.getByRole('dialog', { name: '待辦事項' });
   await d.getByLabel('要做什麼').fill('新報價單');
   await d.getByLabel('期限').fill('2026-12-25');
   await d.getByRole('button', { name: /對象/ }).click();
@@ -52,15 +55,15 @@ test('可以修改內容、期限、對象，也可以刪除', async ({ page }) 
   await d.getByRole('button', { name: '完成' }).click();
   await expect(items(page).nth(1)).toHaveText(/新報價單.*小陳.*12\/25（五）/s);
   await page.getByRole('button', { name: '修改：新報價單' }).click();
-  await d.getByRole('button', { name: '刪除交辦' }).click();
-  await expect(items(page)).toHaveCount(3);
+  await d.getByRole('button', { name: '刪除待辦' }).click();
+  await expect(items(page)).toHaveCount(4);
 });
 
 test('有期限才有「加到日曆」，以新分頁開啟', async ({ page }) => {
   const link = items(page).nth(1).getByRole('link', { name: '加到日曆' });
   await expect(link).toHaveAttribute('target', '_blank');
   await expect(link).toHaveAttribute('href', /action=TEMPLATE.*dates=20261230\/20261231/);
-  await expect(items(page).nth(2).getByRole('link')).toHaveCount(0);
+  await expect(items(page).nth(3).getByRole('link')).toHaveCount(0);
 });
 
 test('人物卡上也能打勾完成', async ({ page }) => {

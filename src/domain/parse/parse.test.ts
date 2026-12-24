@@ -12,7 +12,9 @@ const ppl: PersonRef[] = [
   { id: 'lisa', names: ['Lisa'] },
 ];
 const who = (text: string, people = ppl) => parseUtterance(text, people, T).names.map((n) => n.candidates);
-const taskOf = (text: string, people = ppl) => parseUtterance(text, people, T).task;
+const todosOf = (text: string, people = ppl) => parseUtterance(text, people, T).todos.map(({ source: _, ...t }) => t);
+const taskOf = (text: string, people = ppl) => todosOf(text, people)[0] ?? null;
+const short = (text: string) => todosOf(text).map((t) => `${t.direction === 'byMe' ? '等' : '做'}${t.candidates.join('/')}:${t.content}${t.dueDate ? `@${t.dueDate.slice(5)}` : ''}`);
 
 describe('讀音', () => {
   it.each([['阿名', '阿明'], ['王富總', '王副總'], ['曉晨', '小陳'], ['小程', '小陳'], ['ＬＩＳＡ', 'lisa']])('%s 和 %s 相同', (a, b) => expect(toTokens(a)).toEqual(toTokens(b)));
@@ -31,7 +33,7 @@ describe('日期', () => {
   ])('%s → %s', (text, day) => {
     expect(findDates(`請在${text}前給我`, T)).toEqual([{ start: 2, end: 2 + text.length, day }]);
   });
-  it.each(['2月30號', '13/45', '3樓', '第5號機台', '百分之12/30份', '32號'])('「%s」不算日期', (text) => expect(findDates(text, T)).toEqual([]));
+  it.each(['2月30號', '13/45', '3樓', '第5號機台', '百分之12/30份', '32號', '上週三', '上個星期五', '每週五', '上個月5號', '每個月5號'])('「%s」不算日期', (text) => expect(findDates(text, T)).toEqual([]));
   it('31 號遇到小月時，跳到下一個有 31 號的月份', () => {
     expect(findDates('31號', '2027-02-10')[0].day).toBe('2027-03-31');
   });
@@ -46,9 +48,9 @@ describe('人名', () => {
     const two = [...ppl, { id: 'min', names: ['阿民'] }];
     expect(who('遇到阿敏', two)).toEqual([['ming', 'min']]);
   });
-  it('字形完全相符者優先，只列他', () => {
+  it('語音的字不一定對，讀音相同就都要列出，字形相符的排前面', () => {
     const two = [...ppl, { id: 'min', names: ['阿民'] }];
-    expect(who('遇到阿民', two)).toEqual([['min']]);
+    expect(who('遇到阿民', two)).toEqual([['min', 'ming']]);
   });
   it('兩個人名字完全相同時，列出兩人', () => {
     expect(who('遇到小美', [...ppl, { id: 'mei2', names: ['小美'] }])).toEqual([['mei', 'mei2']]);
@@ -94,11 +96,63 @@ describe('交辦', () => {
     expect(taskOf('請小美寄合約，明天我要開會')).toMatchObject({ content: '寄合約', dueDate: null });
     expect(taskOf('請小美寄合約，明天以前')).toMatchObject({ content: '寄合約', dueDate: '2026-12-25' });
   });
-  it.each(['新同事他叫阿明，在研發部', '今天跟小美在茶水間聊到她的貓', '遇到阿明', '跟阿明說', '請阿明', '下週三要開會', ''])('「%s」不是交辦', (text) => expect(taskOf(text)).toBeNull());
+  it.each(['新同事他叫阿明，在研發部', '今天跟小美在茶水間聊到她的貓', '遇到阿明', '跟阿明說', '請阿明', ''])('「%s」不是交辦', (text) => expect(taskOf(text)).toBeNull());
+});
+
+describe('對話裡的事項', () => {
+  it.each([
+    // 用「他」代替名字
+    ['請他明天寄合約', ['等:寄合約@12-25']],
+    ['他要我月底前交預算', ['做:交預算@12-31']],
+    ['跟他說下週三前給我報價單', ['等:報價單@12-30']],
+    ['跟她說把合約寄出去', ['等:合約寄出去']],
+    // 自己要做的
+    ['我要寄合約給他', ['做:寄合約給他']],
+    ['記得訂會議室', ['做:訂會議室']],
+    ['聊到新機台，我明天要準備簡報', ['做:準備簡報@12-25']],
+    ['下週三要開會', ['做:開會@12-30']],
+    ['明天下午三點要開會', ['做:下午三點開會@12-25']],
+    ['我答應他後天回覆', ['做:回覆@12-26']],
+    ['12/30前完成測試報告', ['做:完成測試報告@12-30']],
+    ['跟阿明說我會寄合約', ['做:寄合約']],
+    ['跟阿明說，我會寄合約', ['做:寄合約']],
+    ['寄合約給小美', ['做:寄合約給小美']],
+    ['下週一交報告', ['做:交報告@12-28']],
+    ['打電話給客戶', ['做:打電話給客戶']],
+    ['提醒阿明繳費', ['做:提醒阿明繳費']],
+    ['開會討論新系統，會後要寄會議記錄給大家', ['做:寄會議記錄給大家']],
+    ['老闆要我明天去台中', ['做:去台中@12-25']],
+    ['王副總交代我寄合約，還要我通知各部門', ['做wang:寄合約', '做:通知各部門']],
+    ['發票要在25號前送件', ['做:發票要送件@12-25']],
+    // 等對方做的
+    ['阿明說報價單下週三給我', ['等ming:報價單給我@12-30']],
+    ['他明天會給我報價單', ['等:會給我報價單@12-25']],
+    ['阿明下週三前交報告', ['等ming:交報告@12-30']],
+    ['下週三前給我報價單', ['等:報價單@12-30']],
+    ['麻煩明天回覆', ['等:回覆@12-25']],
+    ['跟他說我要報價單', ['等:報價單']],
+    // 好幾件事
+    ['請小陳明天交測試報告，也請小美寄合約，我要訂會議室', ['等chen:交測試報告@12-25', '等mei:寄合約', '做:訂會議室']],
+    ['請他寄合約\n我要訂會議室\n記得回電話', ['等:寄合約', '做:訂會議室', '做:回電話']],
+    ['待辦：寄合約、訂會議室，回電話', ['做:寄合約', '做:訂會議室', '做:回電話']],
+    ['聊了新案子\n代辦事項：\n1. 寄合約 12/30\n2. 訂會議室', ['做:寄合約@12-30', '做:訂會議室']],
+    ['交辦：明天寄合約', ['等:寄合約@12-25']],
+  ])('%s', (text, want) => expect(short(text)).toEqual(want));
+
+  it.each([
+    '他說下個月要換主管', '他明天要去日本', '他月底前要離職', '他請我吃飯', '請他喝咖啡', '他給我一張名片', '今天他給我一張名片', '他要我的電話',
+    '昨天要開會', '上週三要開會', '我已經寄合約了', '要不要一起吃飯', '要是下雨就取消', '跟小美說她的貓很可愛', '跟他說合約寄了', '他會彈吉他', '我會計算', '請假三天', '交情很好', '交貨很慢', '傳說中的主管', '送貨送得很慢', '寄了合約', '不需要我', '回家路上聊到', '補記：昨天一起開會', '其他要點',
+  ])('「%s」不算', (text) => expect(short(text)).toEqual([]));
+
+  it('記得是從哪一句找到的，內容前面多寫字也不變', () => {
+    const source = (t: string) => parseUtterance(t, ppl, T).todos.map((x) => x.source);
+    expect(source('請他寄合約，我要訂會議室')).toEqual(['請他寄合約', '我要訂會議室']);
+    expect(source('聊很久，請他寄合約')).toEqual(['請他寄合約']);
+  });
 });
 
 it('沒有認出任何人時不拋出錯誤', () => {
-  expect(parseUtterance('今天天氣很好', ppl, T)).toMatchObject({ names: [], task: null });
+  expect(parseUtterance('今天天氣很好', ppl, T)).toMatchObject({ names: [], todos: [] });
   expect(parseUtterance('今天天氣很好', [], T).names).toEqual([]);
 });
 it('500 人、2,000 字的內容少於 50ms', () => {

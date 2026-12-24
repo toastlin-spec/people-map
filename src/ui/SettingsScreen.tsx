@@ -50,7 +50,7 @@ function DriveSection() {
   );
 }
 
-const KIND: { [T in EntityType]?: string } = { person: '人物', record: '記錄', task: '交辦', relation: '關係' };
+const KIND: { [T in EntityType]?: string } = { person: '人物', record: '記錄', task: '待辦', relation: '關係' };
 
 function OldVersions() {
   const { people, records, tasks, relations, today } = useData();
@@ -103,7 +103,7 @@ function Deleted() {
     ...[...people.values()].map((p) => ({ type: 'person' as const, id: p.id, at: p.deletedAt, name: ownName(p), note: p.mergedInto ? `已合併到${displayName(p.mergedInto, people)}` : '人物' })),
     ...records.map((r) => ({ type: 'record' as const, id: r.id, at: r.deletedAt, name: r.content || '沒有文字的記錄', note: `和${r.personIds.map((p) => displayName(p, people)).join('、')}的對話` })),
     // 跟著記錄一起刪除的交辦，還原記錄時會一起回來
-    ...tasks.filter((t) => t.deletedAt !== recordAt.get(t.recordId ?? '')).map((t) => ({ type: 'task' as const, id: t.id, at: t.deletedAt, name: t.content, note: '交辦' })),
+    ...tasks.filter((t) => t.deletedAt !== recordAt.get(t.recordId ?? '')).map((t) => ({ type: 'task' as const, id: t.id, at: t.deletedAt, name: t.content, note: '待辦' })),
   ].filter((x) => x.at && Date.now() - x.at < KEEP_MS).sort((a, b) => b.at! - a.at!);
   if (!list.length) return null;
   return (

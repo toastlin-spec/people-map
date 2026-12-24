@@ -100,7 +100,7 @@ function Card({ id }: { id: Id }) {
         )}
         {!!open.length && (
           <Section title="還沒完成">
-            <ul>{open.map((t) => <TaskRow key={t.id} task={t} note={t.direction === 'byMe' ? '我交辦的' : '交辦給我的'} calendar={false} />)}</ul>
+            <ul>{open.map((t) => <TaskRow key={t.id} task={t} note={t.direction === 'byMe' ? '我交辦的' : '我要做的'} calendar={false} />)}</ul>
           </Section>
         )}
         <Section title="關係" action={<button className="btn plain" aria-label="編輯關係" onClick={() => setEditing(true)}>編輯</button>}>

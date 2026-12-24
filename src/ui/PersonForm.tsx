@@ -9,6 +9,8 @@ import { Confirm } from './parts/Dialog';
 import { Icon } from './parts/Icon';
 import { PersonPicker } from './parts/PersonPicker';
 import { RelationSelect } from './RelationsDialog';
+import { find, TodoSection, type TodoState } from './parts/TodoSection';
+import { useParser } from './parser';
 import { go } from './route';
 
 const TEXT = [
@@ -22,6 +24,11 @@ const TEXT = [
   { key: 'email', label: 'Email', type: 'email' },
 ] as const;
 
+/** 前幾欄用來記住這個人，聯絡方式放在對話內容後面。 */
+const MAIN = 5;
+/** 還沒存檔的這個人，在內容和待辦裡先用這個代號。 */
+const SELF = 'new';
+
 export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) {
   const { people, colors } = useData();
   const old = id ? people.get(id) : undefined;
@@ -33,6 +40,11 @@ export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) 
   const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [talk, setTalk] = useState('');
+  const [todos, setTodos] = useState<TodoState>({ tasks: [] });
+  const { parse, ready } = useParser(id ? undefined : { id: SELF, names: [f.name.trim(), f.alias.trim()].filter(Boolean) });
+  const found = useMemo(() => find(parse, talk, [SELF], todos), [parse, talk, todos]);
+  const selfName = f.name.trim() || f.alias.trim() || '這個人';
 
   const oldUrl = usePhotoUrl(avatar === undefined ? (old?.avatarPhotoId ?? null) : null, 'thumb');
   const newUrl = useBlobUrl(avatar?.thumb);
@@ -43,6 +55,7 @@ export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) 
   const isMe = old?.isMe ?? false;
   const empty = !isMe && !f.name.trim() && !f.alias.trim() && !f.clue.trim() && !hasAvatar;
   const viaMissing = via.on && !via.id;
+  const whoMissing = found.all.some((t) => !t.personId);
 
   const pickAvatar = async (file: File | undefined) => {
     if (!file) return;
@@ -57,12 +70,15 @@ export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) 
   const save = async () => {
     setSaving(true);
     try {
+      const { all } = id ? found : find(await ready(), talk, [SELF], todos);
+      if (all.some((t) => !t.personId)) return setSaving(false);
       const fields = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()]));
       onSaved(
         await savePerson({
           id,
           fields: { ...fields, tags: [...new Set(tags.split(/[\s,，、]+/).filter(Boolean))] },
           avatar,
+          talk: (self) => (talk.trim() || all.length ? { content: talk, tasks: all.map((t) => (t.personId === SELF ? { ...t, personId: self } : t)) } : undefined),
           relation: (self) => (via.on ? relationFields(via.id!, self, via.choice, via.custom.trim() || '其他') : relationFields(ME, self, '同事')),
         }),
       );
@@ -72,9 +88,22 @@ export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) 
     }
   };
 
+  const field = (t: (typeof TEXT)[number]) => (
+    <label key={t.key} className="field">
+      <span>{t.label}</span>
+      <input
+        type={'type' in t ? t.type : 'text'}
+        placeholder={'placeholder' in t ? t.placeholder : undefined}
+        list={'list' in t ? t.list : undefined}
+        autoComplete="off"
+        value={f[t.key]}
+        onChange={(e) => setF({ ...f, [t.key]: e.target.value })}
+      />
+    </label>
+  );
   const viaName = via.id ? displayName(via.id, people) : '';
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); if (!empty && !viaMissing) void save(); }}>
+    <form className="form" onSubmit={(e) => { e.preventDefault(); if (!empty && !viaMissing && !whoMissing) void save(); }}>
       <div className="avatar-field">
         <label className="avatar-pick">
           {url ? <img src={url} alt="照片" /> : <Icon name="cam" size={32} />}
@@ -85,19 +114,17 @@ export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) 
           {hasAvatar && <button type="button" className="btn plain" onClick={() => setAvatar(null)}>移除照片</button>}
         </div>
       </div>
-      {TEXT.map((t) => (
-        <label key={t.key} className="field">
-          <span>{t.label}</span>
-          <input
-            type={'type' in t ? t.type : 'text'}
-            placeholder={'placeholder' in t ? t.placeholder : undefined}
-            list={'list' in t ? t.list : undefined}
-            autoComplete="off"
-            value={f[t.key]}
-            onChange={(e) => setF({ ...f, [t.key]: e.target.value })}
-          />
-        </label>
-      ))}
+      {TEXT.slice(0, MAIN).map(field)}
+      {!id && (
+        <>
+          <label className="field">
+            <span>聊了什麼、有什麼事</span>
+            <textarea rows={3} value={talk} placeholder="例如：在展場認識，請他明天寄型錄" onChange={(e) => setTalk(e.target.value)} />
+          </label>
+          <TodoSection content={talk} personIds={[SELF]} state={todos} found={found} onChange={setTodos} nameOf={(p) => (p === SELF ? selfName : displayName(p, people))} />
+        </>
+      )}
+      {TEXT.slice(MAIN).map(field)}
       <datalist id="departments">{departments.map((d) => <option key={d} value={d} />)}</datalist>
       <label className="field">
         <span>標籤</span>
@@ -123,7 +150,8 @@ export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) 
         {error && <p role="alert" className="error">{error}</p>}
         {empty && <p className="muted">姓名、簡稱、線索、照片至少填一項</p>}
         {!empty && viaMissing && <p className="muted">請選擇是透過誰認識的</p>}
-        <button className="btn dark wide" disabled={empty || viaMissing || saving}>儲存</button>
+        {!empty && !viaMissing && whoMissing && <p className="muted">有一項待辦還沒選擇對象</p>}
+        <button className="btn dark wide" disabled={empty || viaMissing || whoMissing || saving}>儲存</button>
         {id && !isMe && <button type="button" className="btn plain red" onClick={() => setDeleting(true)}>刪除人物</button>}
       </div>
 
@@ -131,7 +159,7 @@ export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) 
       {deleting && (
         <Confirm
           title={`刪除「${displayName(id!, people)}」？`}
-          text="和這個人有關的記錄和交辦都會保留，名稱會顯示為「已刪除的人」。"
+          text="和這個人有關的記錄和待辦都會保留，名稱會顯示為「已刪除的人」。"
           action="刪除"
           onNo={() => setDeleting(false)}
           onYes={() => void remove('person', id!).then(() => go('#map', true))}

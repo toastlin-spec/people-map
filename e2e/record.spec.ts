@@ -32,7 +32,7 @@ test('說一句話、確認、儲存 → 人物卡出現記錄和交辦', async 
   await expect(page.getByRole('heading', { name: '確認這筆記錄' })).toBeVisible();
   await expect(who(page).getByRole('button', { name: /^移除/ })).toHaveCount(2);
   await expect(page.getByLabel('聊了什麼')).toHaveValue(SENTENCE);
-  await expect(page.getByRole('region', { name: '交辦' })).toContainText(/新機台的報價單\s*我交辦給陳志明\s*12\/30（三）前/);
+  await expect(page.getByRole('region', { name: '待辦' })).toContainText(/新機台的報價單\s*我交辦給陳志明\s*12\/30（三）前/);
   await expect(page.getByLabel('日期和時間')).toHaveValue('2026-12-24T14:32');
   await save(page).click();
   await expect(page.getByRole('heading', { name: '陳志明' })).toBeVisible();
@@ -49,7 +49,7 @@ test('聽的時候，人名和期限會標示出來', async ({ page }) => {
   await mic(page).click();
   await say(page, ['跟阿名說', true], ['下週三前給我報價單', false]);
   await expect(page.locator('mark')).toHaveText(['阿名', '下週三']);
-  await expect(page.getByText('聽出 1 個人、1 項交辦、1 個期限')).toBeVisible();
+  await expect(page.getByText('聽出 1 個人、1 件待辦、1 個期限')).toBeVisible();
 });
 
 test('兩個讀音相同的人 → 要選了才能儲存，交辦也跟著填入', async ({ page }) => {
@@ -62,7 +62,7 @@ test('兩個讀音相同的人 → 要選了才能儲存，交辦也跟著填入
   await expect(save(page)).toBeDisabled();
   await ask.getByRole('button', { name: /阿民/ }).click();
   await expect(ask).toBeHidden();
-  await expect(page.getByRole('region', { name: '交辦' })).toContainText('我交辦給阿民');
+  await expect(page.getByRole('region', { name: '待辦' })).toContainText('我交辦給阿民');
   await expect(save(page)).toBeEnabled();
 });
 
@@ -110,7 +110,7 @@ test('沒有語音辨識的瀏覽器直接使用鍵盤，整理結果與語音�
   await page.getByLabel('聊了什麼').fill(SENTENCE);
   await page.getByRole('button', { name: '幫我整理' }).click();
   await expect(who(page).getByRole('button', { name: /^移除/ })).toHaveCount(2);
-  await expect(page.getByRole('region', { name: '交辦' })).toContainText(/新機台的報價單\s*我交辦給陳志明\s*12\/30（三）前/);
+  await expect(page.getByRole('region', { name: '待辦' })).toContainText(/新機台的報價單\s*我交辦給陳志明\s*12\/30（三）前/);
 });
 
 test('聽到一半改用鍵盤，已聽到的文字會帶過去', async ({ page }) => {
@@ -120,6 +120,27 @@ test('聽到一半改用鍵盤，已聽到的文字會帶過去', async ({ page 
   await say(page, ['跟阿明聊到', false]);
   await page.getByRole('button', { name: '改用鍵盤輸入' }).click();
   await expect(page.getByLabel('聊了什麼')).toHaveValue('跟阿明聊到');
+});
+
+test('返回修改文字再整理一次：自己加的人和待辦都還在，移除的人不會回來', async ({ page }) => {
+  await fakeSpeech(page);
+  await seed(page, { person: people });
+  await type(page, SENTENCE);
+  await who(page).getByRole('button', { name: '移除王副總' }).click();
+  await who(page).getByRole('button', { name: '加人' }).click();
+  await page.getByRole('dialog', { name: '選擇人物' }).getByRole('button', { name: /小美/ }).click();
+  await page.getByRole('button', { name: '加待辦' }).click();
+  await page.getByRole('dialog').getByLabel('要做什麼').fill('準備簡報');
+  await page.getByRole('dialog').getByRole('button', { name: /對象/ }).click();
+  await page.getByRole('dialog', { name: '選擇人物' }).getByRole('button', { name: /小美/ }).click();
+  await page.getByRole('dialog', { name: '待辦事項' }).getByRole('button', { name: '完成' }).click();
+  await page.getByRole('button', { name: '返回修改文字' }).click();
+  await page.getByLabel('聊了什麼').fill(`${SENTENCE}我要訂會議室`);
+  await page.getByRole('button', { name: '幫我整理' }).click();
+  await expect(who(page).getByRole('button', { name: /^移除/ })).toHaveCount(2);
+  await expect(who(page)).toContainText('小美');
+  await expect(who(page)).not.toContainText('王副總');
+  await expect(page.getByRole('region', { name: '待辦' }).getByRole('button', { name: /^修改/ })).toHaveText([/準備簡報/, /報價單/, /訂會議室/]);
 });
 
 test('打字後改用說的，原本的文字會接在前面', async ({ page }) => {
@@ -217,16 +238,16 @@ test('可以加多張相片、多項交辦，並修改時間', async ({ page }) 
   await page.getByRole('button', { name: '移除第 2 張相片' }).click();
   await expect(page.getByRole('button', { name: '放大相片' })).toHaveCount(2);
 
-  await page.getByRole('button', { name: '加交辦' }).click();
-  const d = page.getByRole('dialog', { name: '交辦' });
+  await page.getByRole('button', { name: '加待辦' }).click();
+  const d = page.getByRole('dialog', { name: '待辦事項' });
   await expect(d.getByRole('button', { name: '完成' })).toBeDisabled();
   await d.getByLabel('要做什麼').fill('準備簡報');
-  await d.getByLabel('交辦給我').check();
+  await d.getByLabel('我要做的').check();
   await d.getByRole('button', { name: /對象/ }).click();
   await page.getByRole('dialog', { name: '選擇人物' }).getByRole('button', { name: /王副總/ }).click();
   await d.getByLabel('期限').fill('2027-01-08');
   await d.getByRole('button', { name: '完成' }).click();
-  await expect(page.getByRole('region', { name: '交辦' })).toContainText(/準備簡報\s*王副總交辦給我\s*2027\/1\/8（五）前/);
+  await expect(page.getByRole('region', { name: '待辦' })).toContainText(/準備簡報\s*我要做，和王副總有關\s*2027\/1\/8（五）前/);
 
   await page.getByLabel('日期和時間').fill('2026-12-23T09:15');
   await save(page).click();
@@ -240,7 +261,7 @@ test('移除交辦的對象時，要重新選擇才能儲存', async ({ page }) 
   await seed(page, { person: people });
   await type(page, SENTENCE);
   await who(page).getByRole('button', { name: '移除陳志明' }).click();
-  await expect(page.getByRole('region', { name: '交辦' })).toContainText('請選擇對象');
+  await expect(page.getByRole('region', { name: '待辦' })).toContainText('請選擇對象');
   await expect(save(page)).toBeDisabled();
 });
 
@@ -248,8 +269,8 @@ test('編輯既有記錄會更新原本那筆，也可以刪除', async ({ page 
   await seed(page, { person: people, record: [record('r1', ['ming'], '聊新機台', { occurredAt: NOW.getTime() })], task: [task('t1', '報價單', '2026-12-30', 'byMe', { recordId: 'r1' })] }, '#person-ming');
   await section(page, '聊過的事').getByRole('link').click();
   await page.getByLabel('聊了什麼').fill('聊舊機台');
-  await page.getByRole('region', { name: '交辦' }).getByRole('button', { name: /報價單/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: '刪除交辦' }).click();
+  await page.getByRole('region', { name: '待辦' }).getByRole('button', { name: '修改：報價單' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '刪除待辦' }).click();
   await save(page).click();
   await expect(section(page, '聊過的事').getByRole('listitem')).toHaveCount(1);
   await expect(section(page, '聊過的事')).toContainText('聊舊機台');
@@ -286,7 +307,7 @@ test('只有相片也可以記錄；畫面上方可以改成新增人物', async
   await page.getByRole('button', { name: '幫我整理' }).click();
   await who(page).getByRole('button', { name: '加人' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /小美/ }).click();
-  await expect(page.getByText('請寫下內容，或加上交辦、相片')).toBeVisible();
+  await expect(page.getByText('請寫下內容，或加上待辦、相片')).toBeVisible();
   await page.getByLabel('選相片').setInputFiles(PNG);
   await save(page).click();
   await expect(section(page, '相片')).toBeVisible();
