@@ -65,3 +65,13 @@ test('填寫人物資料時不顯示更新，避免按下後內容消失', async
   await page.getByRole('button', { name: '返回' }).click();
   await expect(page.getByText('有新版本')).toBeVisible();
 });
+
+test('隱私權說明有自己的網頁；裝過 App 的手機也打得開，不會變成地圖', async ({ page }) => {
+  const origin = `http://localhost:${(server.address() as AddressInfo).port}`;
+  await page.goto(`${origin}/`);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.goto(`${origin}/privacy.html`);
+  await expect(page.getByRole('heading', { name: '人脈地圖隱私權說明' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '回到人脈地圖' })).toHaveAttribute('href', './');
+});
