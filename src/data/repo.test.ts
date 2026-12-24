@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME } from '../domain/types';
 import { personFields } from '../test/factory';
 import { db, openDb } from './db';
-import { create, init, remove, restore, savePerson, saveRecord, update, type RecordInput } from './repo';
+import { create, init, markNudged, remove, restore, savePerson, saveRecord, setDone, update, type RecordInput } from './repo';
 
 let n = 0;
 beforeEach(async () => {
@@ -204,4 +204,95 @@ it('要求保留儲存空間沒有回應或失敗時，照樣啟動', async () =
     await expect(Promise.race([init().then(() => 'ok'), new Promise((ok) => setTimeout(ok, 500, '卡住'))])).resolves.toBe('ok');
   }
   vi.unstubAllGlobals();
+});
+
+describe('重複待辦', () => {
+  const T = (y: number, m: number, d: number) => new Date(y, m - 1, d, 10).getTime();
+  const weekly = { recordId: 'r1', personId: 'wang', direction: 'toMe', content: '交週報', dueDate: '2026-12-25', doneAt: null, repeat: 'week', nudgedAt: 5 } as const;
+  const live = async () => (await db.task.toArray()).filter((t) => !t.deletedAt && !t.doneAt);
+
+  it('打勾後留下這次，另外排下一次', async () => {
+    vi.setSystemTime(T(2026, 12, 25));
+    const t = await create('task', weekly);
+    await setDone(t.id, true);
+    expect((await db.task.get(t.id))!.doneAt).toBe(T(2026, 12, 25));
+    expect(await live()).toMatchObject([{ id: `${t.id}@2027-01-01`, content: '交週報', personId: 'wang', direction: 'toMe', dueDate: '2027-01-01', repeat: 'week', recordId: null, nudgedAt: null }]);
+    vi.setSystemTime(T(2027, 1, 1));
+    await setDone(`${t.id}@2027-01-01`, true);
+    expect(await live()).toMatchObject([{ id: `${t.id}@2027-01-08` }]);
+  });
+
+  it('不重複的只會完成；重複打勾不會多排', async () => {
+    const once = await create('task', { ...weekly, repeat: null });
+    await setDone(once.id, true);
+    expect(await live()).toEqual([]);
+    vi.setSystemTime(T(2026, 12, 25));
+    const t = await create('task', weekly);
+    await Promise.all([setDone(t.id, true), setDone(t.id, true)]);
+    expect(await live()).toHaveLength(1);
+  });
+
+  it('取消打勾會收回還沒動過的下一次，再打勾又會排好', async () => {
+    vi.setSystemTime(T(2026, 12, 25));
+    const t = await create('task', weekly);
+    await setDone(t.id, true);
+    await setDone(t.id, false);
+    expect((await live()).map((x) => x.id)).toEqual([t.id]);
+    await setDone(t.id, true);
+    expect(await live()).toMatchObject([{ id: `${t.id}@2027-01-01`, content: '交週報', deletedAt: null }]);
+  });
+
+  it('下一次已經改過或完成，取消打勾時不收回', async () => {
+    vi.setSystemTime(T(2026, 12, 25));
+    const t = await create('task', weekly);
+    await setDone(t.id, true);
+    await update('task', `${t.id}@2027-01-01`, { content: '交月報' });
+    await setDone(t.id, false);
+    expect((await live()).map((x) => x.content).sort()).toEqual(['交月報', '交週報']);
+  });
+
+  it('下一次被刪除之後，再打勾也會排好', async () => {
+    vi.setSystemTime(T(2026, 12, 25));
+    const t = await create('task', weekly);
+    await setDone(t.id, true);
+    await remove('task', `${t.id}@2027-01-01`);
+    await setDone(t.id, false);
+    await setDone(t.id, true);
+    expect(await live()).toHaveLength(1);
+  });
+
+  it('兩台裝置各自打勾，排出的是同一筆', async () => {
+    vi.setSystemTime(T(2026, 12, 25));
+    const t = await create('task', weekly);
+    await setDone(t.id, true);
+    const first = await live();
+    openDb(`other-${n++}`);
+    await init();
+    await db.task.add(t);
+    await setDone(t.id, true);
+    expect((await live()).map((x) => x.id)).toEqual(first.map((x) => x.id));
+  });
+
+  it('以前的待辦沒有重複欄位，加上重複時不會留下假的舊版', async () => {
+    const { id } = await saveRecord(input({ tasks: [{ personId: 'a', direction: 'toMe', content: '交週報', dueDate: '2026-12-25' }] }));
+    const [t] = await db.task.toArray();
+    const { repeat: _r, nudgedAt: _n, ...plain } = t;
+    await db.task.put(plain as never);
+    const record = (await db.record.get(id))!;
+    const before = { id: t.id, personId: 'a', direction: 'toMe', content: '交週報', dueDate: '2026-12-25', repeat: null } as const;
+    const opened = { input: input({ id, tasks: [before] }), record, tasks: [plain as never] };
+    await saveRecord({ ...input({ id, tasks: [before] }), opened });
+    expect((await db.task.get(t.id))!.updatedAt).toBe(t.updatedAt);
+    await saveRecord({ ...input({ id, tasks: [{ ...before, repeat: 'week' }] }), opened });
+    expect((await db.task.get(t.id))!.repeat).toBe('week');
+    expect(await db.conflictCopy.count()).toBe(0);
+  });
+
+  it('markNudged 只記勾選的', async () => {
+    const a = await create('task', weekly);
+    const b = await create('task', weekly);
+    vi.setSystemTime(9000);
+    await markNudged([a.id]);
+    expect([(await db.task.get(a.id))!.nudgedAt, (await db.task.get(b.id))!.nudgedAt]).toEqual([9000, 5]);
+  });
 });

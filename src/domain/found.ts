@@ -1,4 +1,6 @@
+import { today as dayOf } from './dates';
 import type { Todo } from './parse/todos';
+import { catchUp, type Repeat } from './repeat';
 import type { Direction, Id } from './types';
 
 /** 使用者對自動找到的事做過的處理，以原文記住。 */
@@ -19,8 +21,8 @@ export function sortFound(todos: Todo[], tasks: { content: string; direction: Di
 }
 
 /** 沒說名字就算對話的第一個人；讀音相同分不清楚時留空，讓使用者選。 */
-export function toTask({ candidates, direction, content, dueDate }: Todo, personIds: Id[]): { personId: Id; direction: Direction; content: string; dueDate: string | null } {
+export function toTask({ candidates, direction, content, dueDate, repeat }: Todo, personIds: Id[], today = dayOf()): { personId: Id; direction: Direction; content: string; dueDate: string | null; repeat?: Repeat } {
   const here = candidates.filter((c) => personIds.includes(c));
   const personId = !candidates.length ? personIds[0] : candidates.length === 1 ? candidates[0] : here.length === 1 ? here[0] : '';
-  return { personId: personId ?? '', direction, content, dueDate };
+  return { personId: personId ?? '', direction, content, dueDate: dueDate && repeat ? catchUp(dueDate, repeat, today) : dueDate, repeat };
 }

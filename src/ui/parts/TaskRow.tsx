@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { remove, update } from '../../data/repo';
+import { remove, setDone, update } from '../../data/repo';
 import { formatDay } from '../../domain/dates';
 import { displayName, resolveId } from '../../domain/names';
+import { repeatText } from '../../domain/repeat';
 import { calendarUrl, overdueDays } from '../../domain/tasks';
 import type { Task } from '../../domain/types';
 import { useData } from '../data';
@@ -9,7 +10,7 @@ import { TaskDialog } from '../TaskDialog';
 import { deptStyle } from './Avatar';
 import { Icon } from './Icon';
 
-const valueOf = ({ id, personId, direction, content, dueDate }: Task) => ({ id, personId, direction, content, dueDate });
+const valueOf = ({ id, personId, direction, content, dueDate, repeat = null }: Task) => ({ id, personId, direction, content, dueDate, repeat });
 
 /** note 說明對象或方向；calendar 為 false 時不顯示「加到日曆」。 */
 export function TaskRow({ task: t, note, calendar = true }: { task: Task; note: string; calendar?: boolean }) {
@@ -21,7 +22,7 @@ export function TaskRow({ task: t, note, calendar = true }: { task: Task; note: 
   const department = people.get(resolveId(t.personId, people))?.department ?? '';
   return (
     <li className={`task ${t.doneAt ? 'done' : ''}`} style={deptStyle(colors.get(department) ?? colors.get('')!)}>
-      <button className="tick" aria-label={`${t.doneAt ? '取消完成' : '完成'}：${t.content}`} aria-pressed={!!t.doneAt} onClick={() => void update('task', t.id, { doneAt: t.doneAt ? null : Date.now() })}>
+      <button className="tick" aria-label={`${t.doneAt ? '取消完成' : '完成'}：${t.content}`} aria-pressed={!!t.doneAt} onClick={() => void setDone(t.id, !t.doneAt)}>
         <span>{t.doneAt && <Icon name="check" size={18} width={3.5} />}</span>
       </button>
       <div>
@@ -33,6 +34,7 @@ export function TaskRow({ task: t, note, calendar = true }: { task: Task; note: 
           ) : (
             <span className="muted">沒有期限</span>
           )}
+          {t.repeat && t.dueDate && !t.doneAt && <span className="repeat"><Icon name="again" size={18} />{repeatText(t.repeat, t.dueDate)}</span>}
         </button>
         {calendar && t.dueDate && !t.doneAt && (
           <a className="calendar" href={calendarUrl(t, name)} target="_blank" rel="noopener"><Icon name="cal" size={20} />加到日曆</a>

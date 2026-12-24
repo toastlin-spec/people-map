@@ -1,6 +1,7 @@
-import { formatDay, formatMoment } from './dates';
+import { formatDay, formatMoment, today as dayOf } from './dates';
 import { displayName } from './names';
 import { LABELS } from './relations';
+import { repeatText } from './repeat';
 import { directionText } from './tasks';
 import type { EntityMap, EntityType, Id, Person, RecordEntity, Relation, Task } from './types';
 
@@ -30,7 +31,8 @@ function rowsOf(type: EntityType, e: unknown, people: People, today: string): Ro
   }
   if (type === 'task') {
     const t = e as Task;
-    return [['內容', t.content], ['方向', directionText(t, displayName(t.personId, people))], ['期限', t.dueDate ? formatDay(t.dueDate, today) : ''], ['完成', t.doneAt ? '已完成' : '']];
+    return [['內容', t.content], ['方向', directionText(t, displayName(t.personId, people))], ['期限', t.dueDate ? formatDay(t.dueDate, today) : ''], ['重複', t.repeat && t.dueDate ? repeatText(t.repeat, t.dueDate) : ''],
+      ['完成', t.doneAt ? '已完成' : ''], ['催過', t.nudgedAt ? formatDay(dayOf(new Date(t.nudgedAt)), today) : '']];
   }
   return type === 'relation' ? [['關係', relationText(e as Relation, people)]] : [];
 }

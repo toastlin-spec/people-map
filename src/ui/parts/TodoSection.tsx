@@ -4,6 +4,7 @@ import { formatDay } from '../../domain/dates';
 import { sortFound, toTask, type Handled } from '../../domain/found';
 import { displayName } from '../../domain/names';
 import type { Todo } from '../../domain/parse/todos';
+import { repeatText } from '../../domain/repeat';
 import { directionText } from '../../domain/tasks';
 import type { Id } from '../../domain/types';
 import { useData } from '../data';
@@ -73,6 +74,7 @@ export function TodoSection({ content, personIds, state, found, onChange, nameOf
             <strong>{t.content}</strong>
             <span>{t.personId ? directionText(t, name(t.personId)) : '請選擇對象'}</span>
             {t.dueDate && <span className="due"><Icon name="cal" size={20} />{formatDay(t.dueDate, today)}前</span>}
+            {t.dueDate && t.repeat && <span className="due"><Icon name="again" size={20} />{repeatText(t.repeat, t.dueDate)}</span>}
           </button>
           <button type="button" className="icon-btn" aria-label={`移除：${t.content}`} onClick={() => drop(i)}><Icon name="x" size={20} width={2.5} /></button>
         </div>

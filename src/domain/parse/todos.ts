@@ -1,3 +1,4 @@
+import type { Repeat } from '../repeat';
 import type { Direction, Id } from '../types';
 import type { DateHit } from './dates';
 import type { NameHit } from './parse';
@@ -11,6 +12,7 @@ export interface Todo {
   candidates: Id[];
   content: string;
   dueDate: string | null;
+  repeat?: Repeat;
 }
 type Placed = Todo & { start: number; end: number };
 
@@ -63,15 +65,17 @@ function strip(text: string, start: number, end: number, dates: DateHit[]) {
     const mark = BEFORE.exec(text.slice(h.end, end))?.[0].length ?? 0;
     deadline ||= mark > 0;
     at = h.end + mark;
+    if (h.repeat && text[at] === '都') at++;
   }
   rest = (rest + text.slice(at, end)).replace(/[（(]\s*[）)]/g, '').trim();
-  return { rest, day: hits[0]?.day ?? null, deadline };
+  return { rest, day: hits[0]?.day ?? null, repeat: hits[0]?.repeat, deadline };
 }
 const clean = (s: string) => s.trim().replace(/^[：:、\s]+/, '').replace(/^(?:給我|幫我|要|請|把)+/, '').trim();
 
 /** 取第一段有內容的文字；期限可以在同一段，或前後只有期限的段落。 */
 function readTask(text: string, from: number, dates: DateHit[], names: NameHit[]) {
   let dueDate: string | null = null;
+  let repeat: Repeat | undefined;
   let content = '';
   let end = from;
   for (const part of text.slice(from).matchAll(CLAUSE)) {
@@ -79,15 +83,15 @@ function readTask(text: string, from: number, dates: DateHit[], names: NameHit[]
     let stop = at + part[0].length;
     // 語音常沒有標點：「報價單王副總也在」從「某人也…」斷開
     stop = names.find((n) => n.start > at && n.end <= stop && text.startsWith('也', n.end))?.start ?? stop;
-    const { rest, day } = strip(text, at, stop, dates);
+    const { rest, day, repeat: again } = strip(text, at, stop, dates);
     const found = clean(rest);
     if (content && found) break;
-    dueDate ??= day;
+    if (!dueDate) [dueDate, repeat] = [day, again];
     end = stop;
     if (content) break;
     content = found;
   }
-  return { content, dueDate, end };
+  return { content, dueDate, repeat, end };
 }
 
 /** 「待辦：寄合約、訂會議室」，或標題下面一行一件。 */
@@ -104,9 +108,9 @@ function listed(text: string, dates: DateHit[]): Placed[] {
       for (const item of line.slice(bullet.length).matchAll(/[^，、,；;。]+/g)) {
         const start = base + item.index;
         const end = start + item[0].length;
-        const { rest, day } = strip(text, start, end, dates);
+        const { rest, day, repeat } = strip(text, start, end, dates);
         const content = clean(rest);
-        if (content) out.push({ source: item[0].trim(), direction: h[1] === '交辦' ? 'byMe' : 'toMe', candidates: [], content, dueDate: day, start, end });
+        if (content) out.push({ source: item[0].trim(), direction: h[1] === '交辦' ? 'byMe' : 'toMe', candidates: [], content, dueDate: day, repeat, start, end });
       }
       at += line.length + 1;
     }
@@ -147,10 +151,10 @@ export function findTodos(text: string, names: NameHit[], dates: DateHit[], toda
     }
     if (toMe || hand || say || ask) {
       const from = n.end + (toMe ?? hand ?? say ?? '').length;
-      const { content, dueDate, end } = readTask(text, from, dates, names);
+      const { content, dueDate, repeat, end } = readTask(text, from, dates, names);
       if (!content || content.startsWith('的')) continue;
       if (say && !I_WANT.test(after.slice(1)) && (/[了過]$/.test(content) || (!dueDate && !DIRECTIVE.test(text.slice(from).replace(/^[，：:,\s]+/, ''))))) continue;
-      add(start, end, { direction: toMe ? 'toMe' : 'byMe', candidates: n.candidates, content, dueDate });
+      add(start, end, { direction: toMe ? 'toMe' : 'byMe', candidates: n.candidates, content, dueDate, repeat });
       done = end;
       continue;
     }
@@ -159,12 +163,12 @@ export function findTodos(text: string, names: NameHit[], dates: DateHit[], toda
     if (text.slice(start, n.start).replace(LEAD, '').trim()) continue;
     const clause = text.slice(start, clauseEnd);
     if (PAST.test(clause) || ASKING.test(clause) || LEAVING.test(clause)) continue;
-    const { rest, day, deadline } = strip(text, n.end, clauseEnd, dates);
-    const later = deadline || (!!day && day > todayStr);
+    const { rest, day, repeat, deadline } = strip(text, n.end, clauseEnd, dates);
+    const later = deadline || !!repeat || (!!day && day > todayStr);
     if (!(deadline || PROMISE.test(rest) || (later && GIVE_ME.test(rest)))) continue;
     const content = clean(rest.replace(PROMISE, '').replace(SAY_AFTER, ''));
     if (!content) continue;
-    add(start, clauseEnd, { direction: 'byMe', candidates: n.candidates, content, dueDate: day });
+    add(start, clauseEnd, { direction: 'byMe', candidates: n.candidates, content, dueDate: day, repeat });
     done = clauseEnd;
   }
 
@@ -173,12 +177,12 @@ export function findTodos(text: string, names: NameHit[], dates: DateHit[], toda
     const start = part.index;
     const end = start + part[0].length;
     if (!free(start, end) || PAST.test(part[0]) || ASKING.test(part[0])) continue;
-    const { rest, day, deadline } = strip(text, start, end, dates);
+    const { rest, day, repeat, deadline } = strip(text, start, end, dates);
     const s = rest.replace(LEAD, '');
     const told = TOLD.exec(s)?.[1];
     const self = SELF.exec(s)?.groups;
     const request = REQUEST.exec(s)?.[1];
-    const later = deadline || (!!day && day > todayStr);
+    const later = deadline || !!repeat || (!!day && day > todayStr);
     const someone = (at: string) => speakers.some((n) => at.startsWith(text.slice(n.start, n.end)));
     let found: [Direction, string] | null = null;
     if (told) found = ['toMe', clean(told)];
@@ -186,7 +190,7 @@ export function findTodos(text: string, names: NameHit[], dates: DateHit[], toda
     else if (request && !someone(request)) found = ['byMe', clean(request)];
     else if (later && GIVE_ME.test(s)) found = ['byMe', clean(s)];
     else if ((deadline && !someone(s)) || (ACTION.test(s) && !STATE.test(s))) found = ['toMe', clean(s)];
-    if (found?.[1]) add(start, end, { direction: found[0], candidates: [], content: found[1], dueDate: day });
+    if (found?.[1]) add(start, end, { direction: found[0], candidates: [], content: found[1], dueDate: day, repeat });
   }
   return out.sort((a, b) => a.start - b.start).map(({ start: _s, end: _e, ...t }) => t);
 }

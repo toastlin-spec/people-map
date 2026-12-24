@@ -1,5 +1,7 @@
 import type { Table } from 'dexie';
 import { revOf } from '../sync/merge';
+import { today } from '../domain/dates';
+import { nextDue, type Repeat } from '../domain/repeat';
 import { ME, type Base, type Direction, type EntityMap, type EntityType, type Fields, type Id, type Person, type Photo, type PhotoBlobs, type RecordEntity, type Task } from '../domain/types';
 import { db } from './db';
 
@@ -40,7 +42,8 @@ async function write<T extends EntityType>(type: T, id: Id, patch: Partial<Entit
   return next;
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** 以前的資料沒有的欄位，等同 null。 */
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** 這些相片裡，還有人或記錄在用的。要讀完所有記錄，沒有相片要查時就不讀。 */
 export async function stillUsed(photos: Photo[]): Promise<Set<Id>> {
@@ -221,6 +224,7 @@ export interface TaskInput {
   direction: Direction;
   content: string;
   dueDate: string | null;
+  repeat?: Repeat | null;
 }
 export interface RecordInput {
   id?: Id;
@@ -252,6 +256,40 @@ export function addPhoto(ownerId: Id, blobs: PhotoBlobs): Promise<Id> {
 export function addTasks(tasks: (TaskInput & { recordId: Id })[]): Promise<void> {
   return db.transaction('rw', db.task, db.meta, async () => {
     for (const { id: _, ...t } of tasks) await insert('task', { ...t, doneAt: null });
+  });
+}
+
+/** 重複待辦的下一次。id 由原本那筆和日期組成，兩台裝置才會排出同一筆。 */
+const seriesOf = (id: Id) => `${id.split('@')[0]}@`;
+const following = ({ personId, direction, content, repeat }: Task, dueDate: string): Fields<'task'> =>
+  ({ recordId: null, personId, direction, content, dueDate, doneAt: null, repeat, nudgedAt: null });
+
+/** 打勾或取消。重複的待辦打勾後排下一次；取消時，收回還沒動過的下一次。 */
+export function setDone(id: Id, done: boolean): Promise<void> {
+  return db.transaction('rw', db.task, db.meta, async () => {
+    const t = await db.task.get(id);
+    if (!t || !!t.doneAt === done) return;
+    await write('task', id, { doneAt: done ? Date.now() : null });
+    if (!t.repeat || !t.dueDate) return;
+    const later = (await db.task.where('id').startsWith(seriesOf(id)).toArray()).filter((x) => !x.deletedAt && x.dueDate && x.dueDate > t.dueDate!);
+    if (!done) {
+      const [next] = later;
+      const untouched = (Object.entries(following(t, next?.dueDate ?? '')) as [keyof Task, unknown][]).every(([k, v]) => same(next?.[k], v));
+      if (later.length === 1 && untouched) await write('task', next.id, { deletedAt: Date.now() });
+      return;
+    }
+    if (later.some((x) => !x.doneAt)) return;
+    const fields = following(t, nextDue(t.dueDate, t.repeat, today()));
+    const nextId = seriesOf(id) + fields.dueDate;
+    const old = await db.task.get(nextId);
+    if (!old) await insert('task', fields, nextId);
+    else if (old.deletedAt) await write('task', nextId, { ...fields, deletedAt: null });
+  });
+}
+
+export function markNudged(ids: Id[]): Promise<void> {
+  return db.transaction('rw', db.task, db.meta, async () => {
+    for (const id of ids) await write('task', id, { nudgedAt: Date.now() });
   });
 }
 

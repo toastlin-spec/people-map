@@ -4,6 +4,7 @@ import { addTasks, type TaskInput } from '../data/repo';
 import { formatDay, today as dayOf } from '../domain/dates';
 import { sortFound, toTask } from '../domain/found';
 import { displayName, resolveId } from '../domain/names';
+import { repeatText } from '../domain/repeat';
 import { directionText, sortTasks } from '../domain/tasks';
 import type { Direction, Id } from '../domain/types';
 import { useData } from './data';
@@ -92,7 +93,7 @@ function OldTodos() {
             {found.map((t, i) => (
               <label key={i} className="radio pick-todo">
                 <input type="checkbox" checked={!off.has(i)} onChange={() => setOff((s) => { const n = new Set(s); if (!n.delete(i)) n.add(i); return n; })} />
-                <span><strong>{t.content}</strong><br />{directionText(t, displayName(t.personId, people))}{t.dueDate && `，${formatDay(t.dueDate, today)}前`}</span>
+                <span><strong>{t.content}</strong><br />{directionText(t, displayName(t.personId, people))}{t.dueDate && `，${formatDay(t.dueDate, today)}前`}{t.dueDate && t.repeat && `，${repeatText(t.repeat, t.dueDate)}`}</span>
               </label>
             ))}
           </div>

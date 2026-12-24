@@ -28,3 +28,8 @@ it('對象：說了名字就用他；沒說就用對話的第一個人；分不�
   expect(who(['ming', 'min'], ['ming', 'min'])).toBe('');
 });
 it('只留下待辦需要的欄位', () => expect(toTask(todo('請他寄', '寄'), ['a'])).toEqual({ personId: 'a', direction: 'byMe', content: '寄', dueDate: null }));
+it('重複的事帶出重複方式；以前那天已經過去時，移到最近一次', () => {
+  const t = { ...todo('每週五要交週報', '交週報'), dueDate: '2026-12-04', repeat: 'week' as const };
+  expect(toTask(t, ['a'], '2026-12-24')).toEqual({ personId: 'a', direction: 'byMe', content: '交週報', dueDate: '2026-12-25', repeat: 'week' });
+  expect(toTask({ ...todo('請他寄'), dueDate: '2026-12-04' }, ['a'], '2026-12-24').dueDate).toBe('2026-12-04');
+});

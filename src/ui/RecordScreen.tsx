@@ -56,7 +56,7 @@ function EditRecord({ id }: { id: Id }) {
   const [draft, setDraft] = useState<Draft | null>(() => {
     const r = record;
     if (!r) return null;
-    const list = own.map(({ id: tid, personId, direction, content, dueDate }) => ({ id: tid, personId: resolveId(personId, people), direction, content, dueDate }));
+    const list = own.map(({ id: tid, personId, direction, content, dueDate, repeat = null }) => ({ id: tid, personId: resolveId(personId, people), direction, content, dueDate, repeat }));
     return { step: 'review', text: r.content, asks: [], savedAt: 0, input: { id, occurredAt: r.occurredAt, personIds: [...new Set(r.personIds.map((p) => resolveId(p, people)))], content: r.content, tasks: list, photos: r.photoIds.map((p) => ({ id: p })) } };
   });
   const [opened] = useState(() => (draft && record ? { input: draft.input, record, tasks: own } : undefined));

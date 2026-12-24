@@ -1,3 +1,5 @@
+import type { Repeat } from './repeat';
+
 export type Id = string;
 
 export interface Base {
@@ -51,6 +53,10 @@ export interface Task extends Base {
   /** 當地日期 YYYY-MM-DD。 */
   dueDate: string | null;
   doneAt: number | null;
+  /** 以期限那天為準。以前的待辦沒有這兩欄。 */
+  repeat?: Repeat | null;
+  /** 上次催的時間。 */
+  nudgedAt?: number | null;
 }
 
 export interface Photo extends Base {

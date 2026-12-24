@@ -173,6 +173,13 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .task-text > strong:first-child { font-size: 18px; }
 .task.done .task-text { color: var(--muted); }
 .task.done .task-text > strong:first-child { text-decoration: line-through; }
+.task .repeat { font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.choice { min-height: 44px; padding: 0 14px; border: 1.5px solid var(--muted); border-radius: 22px; position: relative; display: flex; align-items: center; cursor: pointer; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice:has(:checked) { border-color: var(--ink); background: var(--ink); color: var(--bg); font-weight: 700; }
+.choice:has(:focus-visible) { outline: 3px solid #1864d6; outline-offset: 2px; }
+.repeats { min-width: 0; }
+.repeats p { margin-top: 8px; }
 .calendar { min-height: 44px; margin-bottom: -10px; font-size: 15px; text-underline-offset: 4px; display: flex; align-items: center; gap: 6px; }
 summary { min-height: 48px; font-weight: 700; display: flex; align-items: center; cursor: pointer; }
 summary::before { content: '＋'; margin-right: 6px; }
