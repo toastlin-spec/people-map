@@ -6,6 +6,7 @@ export class AuthError extends Error {}
 interface TokenResponse {
   access_token?: string;
   scope?: string;
+  expires_in?: number | string;
   error?: string;
 }
 interface Gis {
@@ -14,6 +15,7 @@ interface Gis {
       initTokenClient(c: {
         client_id: string;
         scope: string;
+        prompt: string;
         callback(r: TokenResponse): void;
         error_callback(e: { type: string }): void;
       }): { requestAccessToken(): void };
@@ -41,9 +43,17 @@ export function preloadAuth(): Promise<void> {
   return loading;
 }
 
+/** 權杖只放在記憶體；提早一分鐘視為過期，避免同步到一半失效。 */
+let held: { token: string; until: number } | null = null;
+export const heldToken = (): string | null => (held && Date.now() < held.until ? held.token : null);
+export const forgetToken = (): void => {
+  held = null;
+};
+
 function checked(r: TokenResponse): string {
   if (r.error || !r.access_token) throw new AuthError(r.error ?? 'no-token');
   if (!r.scope?.split(' ').includes(DRIVE_SCOPE)) throw new AuthError('scope-missing');
+  held = { token: r.access_token, until: Date.now() + (Number(r.expires_in) || 3600) * 1000 - 60_000 };
   return r.access_token;
 }
 
@@ -56,6 +66,7 @@ export function tokenByPopup(): Promise<string> {
       .initTokenClient({
         client_id: GOOGLE_CLIENT_ID,
         scope: DRIVE_SCOPE,
+        prompt: '', // 同意過之後就不再詢問
         callback: (r) => {
           try {
             resolve(checked(r));
@@ -67,6 +78,12 @@ export function tokenByPopup(): Promise<string> {
       })
       .requestAccessToken();
   });
+}
+
+/** 還沒過期就沿用，否則開啟授權視窗。必須直接由點擊呼叫。 */
+export function getToken(): Promise<string> {
+  const token = heldToken();
+  return token ? Promise.resolve(token) : tokenByPopup();
 }
 
 const PENDING = 'auth-pending';
@@ -107,6 +124,7 @@ export function takeRedirectToken(): string | null {
   return checked({
     access_token: p.get('access_token') ?? undefined,
     scope: p.get('scope') ?? undefined,
+    expires_in: p.get('expires_in') ?? undefined,
     error: p.get('error') ?? undefined,
   });
 }
