@@ -71,8 +71,10 @@ export function startSync(): void {
 
 /** 彈出視窗和整頁跳轉互換，並記住這台裝置適合哪一種。必須直接由點擊呼叫。 */
 export function switchMethod(): void {
-  void setPref('authRedirect', !prefs.authRedirect);
-  startSync();
+  const saved = setPref('authRedirect', !prefs.authRedirect);
+  // 跳轉會離開頁面，要等寫好才走；彈出視窗則要馬上開，否則會被瀏覽器擋掉
+  if (prefs.authRedirect) void saved.catch(() => {}).then(startSync);
+  else startSync();
 }
 
 /** 從 Google 跳轉回來時接續同步，不必再按一次。 */
