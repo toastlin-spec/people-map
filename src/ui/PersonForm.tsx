@@ -13,10 +13,10 @@ import { go } from './route';
 
 const TEXT = [
   { key: 'name', label: '姓名' },
+  { key: 'title', label: '職務', placeholder: '顯示在圓圈裡，例如：會計' },
   { key: 'alias', label: '簡稱', placeholder: '平常怎麼叫，例如：阿明' },
-  { key: 'clue', label: '記憶線索', placeholder: '例如：三樓、戴眼鏡、養兩隻貓' },
-  { key: 'title', label: '職位' },
   { key: 'department', label: '部門', list: 'departments' },
+  { key: 'clue', label: '記憶線索', placeholder: '例如：三樓、戴眼鏡、養兩隻貓' },
   { key: 'extension', label: '分機', type: 'tel' },
   { key: 'mobile', label: '手機', type: 'tel' },
   { key: 'email', label: 'Email', type: 'email' },

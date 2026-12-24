@@ -1,5 +1,6 @@
 const PATHS = {
   map: <><circle cx="12" cy="12" r="3" /><circle cx="5" cy="5" r="2" /><circle cx="19" cy="6" r="2" /><circle cx="12" cy="21" r="2" /><path d="M6.5 6.5l3.2 3.2M17.3 7.3l-3 2.7M12 15v4" /></>,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0115 0" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>,
   mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0014 0M12 18v3" /></>,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,

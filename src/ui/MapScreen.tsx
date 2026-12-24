@@ -11,7 +11,7 @@ import { useData } from './data';
 import { Avatar, deptStyle } from './parts/Avatar';
 import { Confirm } from './parts/Dialog';
 import { Icon } from './parts/Icon';
-import { jobOf } from './parts/PersonRow';
+import { aboutOf } from './parts/PersonRow';
 import { SyncBanner } from './parts/SyncBanner';
 import { go } from './route';
 import { usePanZoom, type NodeDrag, type View } from './usePanZoom';
@@ -23,12 +23,18 @@ const kept: { view: View | null; nodes: string; selected: Id | null; expanded: R
   view: null, nodes: '', selected: null, expanded: new Set(),
 };
 
-/** 剛好看得到第 1、2 圈的倍率。 */
+/** 下方按鈕和提示文字的高度。 */
+const TOOLS = 78;
+
+/** 剛好看得到第 1、2 圈，而且不被下方的按鈕蓋住。 */
 function fitted(nodes: MapNode[], width: number, height: number): View {
   const near = nodes.filter((n) => n.ring <= 2);
   const x = Math.max(...near.map((n) => Math.abs(n.x))) + 52;
-  const y = Math.max(...near.map((n) => Math.abs(n.y))) + 66;
-  return { x: 0, y: 0, k: Math.max(0.6, Math.min(1, width / 2 / x, height / 2 / y)) };
+  const top = Math.max(...near.map((n) => -n.y)) + 36;
+  const bottom = Math.max(...near.map((n) => n.y)) + 70;
+  const k = Math.max(0.6, Math.min(1, width / 2 / x, (height - TOOLS) / (top + bottom)));
+  // 「我」盡量留在正中央，下面放不下時才往上移
+  return { x: 0, y: Math.min(0, Math.max(top * k - height / 2, height / 2 - TOOLS - bottom * k)), k };
 }
 
 export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | null }) {
@@ -133,7 +139,7 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
   useEffect(() => {
     const [n, card, b, v] = [selected && at.get(selected), cardBox.current, box.current!, view.current];
     if (!n || !card) return;
-    const over = b.getBoundingClientRect().top + b.clientHeight / 2 + v.y + (n.y + 66) * v.k - card.getBoundingClientRect().top;
+    const over = b.getBoundingClientRect().top + b.clientHeight / 2 + v.y + (n.y + 70) * v.k - card.getBoundingClientRect().top;
     if (over > 0) show({ ...v, y: v.y - over });
   }, [selected]);
 
@@ -223,7 +229,7 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
           <h2>未連結</h2>
           <ul>
             {layout.unlinked.map((id) => (
-              <li key={id}><a href={`#person-${id}`}><Avatar person={people.get(id)!} size={36} />{displayName(id, people)}</a></li>
+              <li key={id}><a href={`#person-${id}`}><Avatar person={people.get(id)!} size={48} />{displayName(id, people)}</a></li>
             ))}
           </ul>
         </section>
@@ -238,9 +244,14 @@ const NodeButton = memo(function NodeButton({ n, x, y, faded, pressed, held, cou
   act: RefObject<{ pick(n: MapNode): void; reveal(n: MapNode): void }>;
 }) {
   const { people, colors } = useData();
+  const p = people.get(n.id);
   const name = n.kind === 'group' ? groupName(n.department) : displayName(n.id, people);
-  const size = n.kind === 'me' ? 72 : n.kind === 'group' ? 64 : n.ring === 1 ? 48 : 44;
-  const label = n.kind === 'me' ? (name === '我' ? '我' : `我，${name}`) : n.kind === 'group' ? `${name}，${n.count} 人` : count ? `${name}，${count} 件未完成` : name;
+  const size = n.kind === 'me' ? 72 : n.kind === 'group' ? 64 : 56;
+  const label = n.kind === 'me' ? (name === '我' ? '我' : `我，${name}`)
+    : n.kind === 'group' ? `${name}，${n.count} 人`
+    : [name, p!.title !== name && p!.title, count && `${count} 件未完成`].filter(Boolean).join('，');
+  // 圓圈是照片時，職務改放在姓名下面
+  const under = p && ((p.avatarPhotoId && p.title) || p.department);
   return (
     <button
       className={`node ${n.kind} ${held ? 'held' : ''}`}
@@ -251,9 +262,9 @@ const NodeButton = memo(function NodeButton({ n, x, y, faded, pressed, held, cou
       onClick={() => act.current.pick(n)}
       onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) act.current.reveal(n); }}
     >
-      {n.kind === 'group' ? <span className="bubble">{n.count}</span> : <Avatar person={people.get(n.id)!} size={size} />}
+      {n.kind === 'group' ? <span className="bubble">{n.count}</span> : <Avatar person={p!} size={size} />}
       {n.kind !== 'me' && <span className="node-name">{name}</span>}
-      {n.kind === 'person' && n.department && <span className="node-dept">{n.department}</span>}
+      {n.kind === 'person' && under && <span className="node-dept">{under}</span>}
       {n.kind === 'person' && count > 0 && <span className="badge">{count}</span>}
     </button>
   );
@@ -266,7 +277,7 @@ function SmallCard({ id, count }: { id: Id; count: number }) {
   const all = useMemo(() => recordsOf(id, records, people), [id, records, people]);
   return (
     <section className="small-card" aria-label="人物小卡">
-      <p><strong>{displayName(id, people)}</strong> <span>{jobOf(people.get(id)!)}</span></p>
+      <p><strong>{displayName(id, people)}</strong> <span>{aboutOf(people.get(id)!)}</span></p>
       {all.length ? (
         <ul>
           {all.slice(0, RECENT).map((r) => (

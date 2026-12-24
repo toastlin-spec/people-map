@@ -12,8 +12,8 @@ export function resolveId(id: Id, people: ReadonlyMap<Id, Person>): Id {
   }
 }
 
-/** 他自己的名稱，已刪除或已合併的人也適用。 */
-export const ownName = (p: Person): string => p.alias || p.name || (p.isMe ? '我' : `？${p.clue}`);
+/** 他自己的名稱：姓名，沒填時用簡稱。已刪除或已合併的人也適用。 */
+export const ownName = (p: Person): string => p.name || p.alias || (p.isMe ? '我' : `？${p.clue}`);
 
 export function displayName(id: Id, people: ReadonlyMap<Id, Person>): string {
   const p = people.get(resolveId(id, people));
@@ -21,8 +21,38 @@ export function displayName(id: Id, people: ReadonlyMap<Id, Person>): string {
   return ownName(p);
 }
 
-/** 圓圈裡的一個字：阿明取「明」，王副總取「王」。 */
-export function avatarChar(name: string): string {
-  const [first = '', second] = Array.from(name);
-  return second && '阿小老'.includes(first) ? second : first.toUpperCase();
+/** 圓圈裡的字：職務，沒填時用簡稱。不和旁邊的名稱重複；沒有可用的就是空字串。 */
+export function circleText(p: Person): string {
+  const name = ownName(p);
+  return [p.title, p.alias].find((t) => t && t !== name) ?? '';
+}
+
+const MIN_SIZE = 13;
+const LINE = 1.05;
+/** 以字級為 1 的寬度。 */
+const widthOf = (s: string) => Array.from(s).reduce((n, c) => n + (c < '\u0250' ? 0.6 : 1), 0);
+
+function split(text: string): string[] | null {
+  const chars = Array.from(text);
+  if (/^[\u0000-\u024f…]+$/.test(text)) {
+    const at = text.indexOf(' ');
+    return at > 0 ? [text.slice(0, at), text.slice(at + 1)] : null;
+  }
+  const half = Math.floor(chars.length / 2);
+  return half ? [chars.slice(0, half).join('').trim(), chars.slice(half).join('').trim()] : null;
+}
+
+/** 把字排進直徑 inner 的圓：能一行就一行，不行分兩行，還放不下就用「…」。字級不小於 13px。 */
+export function fitCircle(text: string, inner: number): { lines: string[]; size: number } {
+  const chars = Array.from(text);
+  for (let n = chars.length; n > 0; n--) {
+    const t = n === chars.length ? text : `${chars.slice(0, n).join('').trim()}…`;
+    for (const lines of [[t], split(t)]) {
+      if (!lines) continue;
+      // 四個角剛好碰到圓；字的筆畫比字框小，所以可以多放一點
+      const size = Math.min(inner * 0.42, (inner * 1.08) / Math.hypot(Math.max(...lines.map(widthOf)), lines.length * LINE));
+      if (size >= MIN_SIZE) return { lines, size };
+    }
+  }
+  return { lines: [], size: MIN_SIZE };
 }

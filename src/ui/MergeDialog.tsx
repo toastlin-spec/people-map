@@ -8,7 +8,7 @@ import { Dialog } from './parts/Dialog';
 import { PersonPicker } from './parts/PersonPicker';
 import { go } from './route';
 
-const ROWS = [['name', '姓名'], ['alias', '簡稱'], ['title', '職位'], ['department', '部門'], ['extension', '分機'], ['mobile', '手機'], ['email', 'Email']] as const;
+const ROWS = [['name', '姓名'], ['alias', '簡稱'], ['title', '職務'], ['department', '部門'], ['extension', '分機'], ['mobile', '手機'], ['email', 'Email']] as const;
 
 export function MergeDialog({ id, onClose }: { id: Id; onClose(): void }) {
   const { people } = useData();

@@ -9,7 +9,7 @@ import { useData } from './data';
 import { go } from './route';
 import { Avatar, useDeptStyle } from './parts/Avatar';
 import { Icon } from './parts/Icon';
-import { PersonRow } from './parts/PersonRow';
+import { aboutOf, PersonRow } from './parts/PersonRow';
 import { PhotoThumb } from './parts/PhotoThumb';
 import { TaskRow } from './parts/TaskRow';
 import { MergeDialog } from './MergeDialog';
@@ -63,8 +63,8 @@ function Card({ id }: { id: Id }) {
   const open = useMemo(() => sortTasks(tasks.filter((t) => !t.deletedAt && !t.doneAt && resolveId(t.personId, people) === id)), [id, tasks, people]);
   const links = useMemo(() => relationsOf(id, relations, people), [id, relations, people]);
   const photos = mine.flatMap((r) => r.photoIds);
-  const title = p.name || displayName(id, people);
-  const sub = [p.name && p.alias, p.department + p.title].filter(Boolean).join('，');
+  const title = displayName(id, people);
+  const sub = aboutOf(p);
   const last = mine[0];
 
   return (

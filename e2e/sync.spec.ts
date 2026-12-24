@@ -186,7 +186,7 @@ test('被覆蓋的舊版可以和現在的內容比較，並還原', async ({ pa
   const old = page.getByRole('region', { name: '被覆蓋的舊版' });
   await old.getByRole('button', { name: /阿明/ }).click();
   const d = page.getByRole('dialog', { name: '阿明的舊版' });
-  await expect(d.getByRole('row', { name: /職位/ })).toHaveText(/專員.*經理/);
+  await expect(d.getByRole('row', { name: /職務/ })).toHaveText(/專員.*經理/);
   await expect(d.getByRole('row', { name: /簡稱/ })).toBeHidden();
   await d.getByRole('button', { name: '還原舊版' }).click();
   await expect(old).toBeHidden();

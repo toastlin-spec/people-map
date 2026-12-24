@@ -34,7 +34,7 @@ export interface MapLayout {
 }
 
 /** 任兩個節點中心的最短距離。 */
-export const NODE_GAP = 84;
+export const NODE_GAP = 92;
 const FIRST_RING = 118;
 const RING_STEP = 110;
 const LAST_RING = 4;

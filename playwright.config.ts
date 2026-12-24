@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   reporter: [['line']],
-  use: { baseURL: 'http://localhost:4173', locale: 'zh-TW', timezoneId: 'Asia/Taipei' },
+  use: { actionTimeout: 8000, baseURL: 'http://localhost:4173', locale: 'zh-TW', timezoneId: 'Asia/Taipei' },
   projects: [
     { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testMatch: ['**/person.spec.ts', '**/map.spec.ts', '**/talk.spec.ts'] },

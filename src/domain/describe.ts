@@ -21,7 +21,7 @@ function relationText(r: Relation, people: People): string {
 function rowsOf(type: EntityType, e: unknown, people: People, today: string): Rows {
   if (type === 'person') {
     const p = e as Person;
-    return [['姓名', p.name], ['簡稱', p.alias], ['職位', p.title], ['部門', p.department], ['線索', p.clue], ['標籤', p.tags.join('、')], ['分機', p.extension], ['手機', p.mobile], ['Email', p.email],
+    return [['姓名', p.name], ['簡稱', p.alias], ['職務', p.title], ['部門', p.department], ['線索', p.clue], ['標籤', p.tags.join('、')], ['分機', p.extension], ['手機', p.mobile], ['Email', p.email],
       ['合併到', p.mergedInto ? displayName(p.mergedInto, people) : '']];
   }
   if (type === 'record') {

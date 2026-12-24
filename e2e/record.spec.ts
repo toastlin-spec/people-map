@@ -32,7 +32,7 @@ test('說一句話、確認、儲存 → 人物卡出現記錄和交辦', async 
   await expect(page.getByRole('heading', { name: '確認這筆記錄' })).toBeVisible();
   await expect(who(page).getByRole('button', { name: /^移除/ })).toHaveCount(2);
   await expect(page.getByLabel('聊了什麼')).toHaveValue(SENTENCE);
-  await expect(page.getByRole('region', { name: '交辦' })).toContainText(/新機台的報價單\s*我交辦給阿明\s*12\/30（三）前/);
+  await expect(page.getByRole('region', { name: '交辦' })).toContainText(/新機台的報價單\s*我交辦給陳志明\s*12\/30（三）前/);
   await expect(page.getByLabel('日期和時間')).toHaveValue('2026-12-24T14:32');
   await save(page).click();
   await expect(page.getByRole('heading', { name: '陳志明' })).toBeVisible();
@@ -110,7 +110,7 @@ test('沒有語音辨識的瀏覽器直接使用鍵盤，整理結果與語音�
   await page.getByLabel('聊了什麼').fill(SENTENCE);
   await page.getByRole('button', { name: '幫我整理' }).click();
   await expect(who(page).getByRole('button', { name: /^移除/ })).toHaveCount(2);
-  await expect(page.getByRole('region', { name: '交辦' })).toContainText(/新機台的報價單\s*我交辦給阿明\s*12\/30（三）前/);
+  await expect(page.getByRole('region', { name: '交辦' })).toContainText(/新機台的報價單\s*我交辦給陳志明\s*12\/30（三）前/);
 });
 
 test('聽到一半改用鍵盤，已聽到的文字會帶過去', async ({ page }) => {
@@ -164,7 +164,7 @@ test('重新整理後草稿仍在，包括相片；也可以捨棄', async ({ pa
   await page.reload();
   await expect(page.getByLabel('聊了什麼')).toHaveValue('跟阿明聊新機台的位置');
   await expect(page.getByRole('button', { name: '放大相片' })).toHaveCount(1);
-  await expect(who(page)).toContainText('阿明');
+  await expect(who(page)).toContainText('陳志明');
   await page.getByRole('button', { name: '捨棄' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '捨棄' }).click();
   await expect(page).toHaveURL(/#map$/);
@@ -239,7 +239,7 @@ test('移除交辦的對象時，要重新選擇才能儲存', async ({ page }) 
   await fakeSpeech(page);
   await seed(page, { person: people });
   await type(page, SENTENCE);
-  await who(page).getByRole('button', { name: '移除阿明' }).click();
+  await who(page).getByRole('button', { name: '移除陳志明' }).click();
   await expect(page.getByRole('region', { name: '交辦' })).toContainText('請選擇對象');
   await expect(save(page)).toBeDisabled();
 });

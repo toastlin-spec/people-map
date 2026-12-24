@@ -20,7 +20,7 @@ test('只填線索也能建立人物，名稱顯示為「？三樓戴眼鏡」�
 
 test('全部空白時，儲存鈕停用，並說明原因；只有照片也可以', async ({ page }) => {
   await page.goto('/#new-person');
-  await page.getByLabel('職位').fill('專員');
+  await page.getByLabel('職務').fill('專員');
   await expect(page.getByRole('button', { name: '儲存' })).toBeDisabled();
   await expect(page.getByText('姓名、簡稱、線索、照片至少填一項')).toBeVisible();
   await page.getByLabel('照片').setInputFiles(PNG);
@@ -45,9 +45,9 @@ test('透過阿明認識，且是上司 → 兩邊的卡片都顯示關係，並
   await page.getByRole('searchbox', { name: '找人' }).fill('眼鏡');
   await expect(page.getByRole('dialog').getByRole('button', { name: /小美/ })).toBeHidden();
   await page.getByRole('dialog').getByRole('button', { name: /阿明/ }).click();
-  await page.getByLabel('是阿明的').selectOption('上司');
+  await page.getByLabel('是陳志明的').selectOption('上司');
   await page.getByRole('button', { name: '儲存' }).click();
-  await expect(section(page, '關係').getByRole('link')).toHaveText([/阿明\s*下屬/]);
+  await expect(section(page, '關係').getByRole('link')).toHaveText([/陳志明\s*下屬/]);
   await section(page, '關係').getByRole('link').click();
   await expect(card(page).getByRole('heading', { name: '陳志明' })).toBeVisible();
   await expect(section(page, '關係').getByRole('link')).toHaveText([/王副總\s*上司/]);
@@ -138,7 +138,7 @@ test('電腦版：選單在左、人物卡在右，首頁仍看得到', async ({
   expect(nav!.x).toBe(0);
   expect(main!.x).toBeGreaterThanOrEqual(nav!.x + nav!.width);
   expect(aside!.x).toBeGreaterThanOrEqual(main!.x + main!.width);
-  await expect(page.getByRole('main')).toContainText('阿明');
+  await expect(page.getByRole('main')).toContainText('陳志明');
 });
 
 test('手機版不會左右捲動，觸控目標至少 44px', async ({ page, isMobile }) => {
@@ -164,8 +164,8 @@ test('合併到另一個人：先並列兩人資料確認，合併後記錄和�
   await card(page).getByRole('button', { name: '合併到另一個人' }).click();
   await page.getByRole('dialog', { name: '選擇人物' }).getByRole('button', { name: /阿明/ }).click();
   const d = page.getByRole('dialog', { name: '這兩位是同一個人嗎？' });
-  await expect(d.getByRole('columnheader')).toHaveText(['', '？三樓戴眼鏡', '阿明']);
-  await expect(d.getByRole('row', { name: /職位/ })).toHaveText(/專員/);
+  await expect(d.getByRole('columnheader')).toHaveText(['', '？三樓戴眼鏡', '陳志明']);
+  await expect(d.getByRole('row', { name: /職務/ })).toHaveText(/專員/);
   await d.getByRole('button', { name: '取消' }).click();
   await expect(card(page).getByRole('heading', { name: '？三樓戴眼鏡' })).toBeVisible();
 
@@ -177,7 +177,7 @@ test('合併到另一個人：先並列兩人資料確認，合併後記錄和�
   await expect(section(page, '聊過的事').getByRole('listitem')).toHaveCount(2);
   await expect(section(page, '關係').getByRole('link')).toHaveText([/王副總\s*上司/]);
   await section(page, '聊過的事').getByRole('link', { name: /一起開會/ }).click();
-  await expect(page.getByRole('button', { name: '移除阿明' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '移除陳志明' })).toHaveCount(1);
   await page.goto('/#person-unk');
   await expect(card(page).getByRole('heading', { name: '陳志明' })).toBeVisible();
 });

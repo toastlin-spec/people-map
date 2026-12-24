@@ -8,7 +8,7 @@ const today = '2026-12-24';
 it('人物：只列出不同的欄位', () => {
   const a = person('ming', { alias: '阿明', title: '專員', tags: ['貓'] });
   expect(differences('person', a, { ...a, title: '經理', tags: [], mobile: '0912', updatedAt: 9 }, people, today)).toEqual([
-    { label: '職位', old: '專員', now: '經理' }, { label: '標籤', old: '貓', now: '' }, { label: '手機', old: '', now: '0912' },
+    { label: '職務', old: '專員', now: '經理' }, { label: '標籤', old: '貓', now: '' }, { label: '手機', old: '', now: '0912' },
   ]);
 });
 it('記錄、交辦、關係用看得懂的文字；刪除也列出', () => {

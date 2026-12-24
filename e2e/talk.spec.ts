@@ -17,9 +17,9 @@ test.beforeEach(({ page }) => page.clock.setFixedTime(NOW));
 test('手機：在地圖點人 → 新增對話 → 儲存，回到地圖就看得到，有日期和時間', async ({ page, isMobile }) => {
   test.skip(!isMobile);
   await seed(page, rows);
-  await page.getByRole('region', { name: '關係圖' }).getByRole('button', { name: '阿明' }).click();
+  await page.getByRole('region', { name: '關係圖' }).getByRole('button', { name: '陳志明' }).click();
   await small(page).getByRole('button', { name: '新增對話' }).click();
-  await expect(page.getByRole('heading', { name: '和阿明的對話' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '和陳志明的對話' })).toBeVisible();
   await expect(page.getByLabel('聊了什麼')).toBeFocused();
   await expect(page.getByLabel('日期和時間')).toHaveValue('2026-12-24T14:32');
   await page.keyboard.type('他說下個月要換主管');
