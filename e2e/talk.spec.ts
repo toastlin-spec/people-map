@@ -41,6 +41,23 @@ test('人物卡：新增對話，可以改成之前的日期，儲存後留在�
   await expect(talks(page)).toHaveText([/12\/23（三）10:15.*補記：昨天一起開會/, /12\/20（日）09:05.*上次聊的/]);
 });
 
+test('存檔途中就按返回，只退一頁', async ({ page }) => {
+  await seed(page, rows, '#map');
+  await page.goto('/#person-ming');
+  await card(page).getByRole('button', { name: '新增對話' }).click();
+  await page.getByLabel('聊了什麼').fill('按得很快');
+  // 同一刻按下儲存和返回
+  await page.evaluate(() => {
+    [...document.querySelectorAll('button')].find((b) => b.textContent === '儲存')!.click();
+    document.querySelector<HTMLButtonElement>('[aria-label=返回]')!.click();
+  });
+  await expect(talks(page).first()).toContainText('按得很快');
+  await page.waitForTimeout(500);
+  expect(page.url()).toMatch(/#person-ming$/);
+  await card(page).getByRole('button', { name: '新增對話' }).click();
+  await expect(page.getByLabel('聊了什麼')).toHaveValue('');
+});
+
 test('剛新增的人，馬上就能新增對話；也可以只加相片', async ({ page }) => {
   await page.goto('/#new-person');
   await page.getByLabel('簡稱').fill('老周');

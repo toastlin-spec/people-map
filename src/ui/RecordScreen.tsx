@@ -134,7 +134,14 @@ function Talk({ who }: { who: Id }) {
     const d = blank('review');
     return { ...d, input: { ...d.input, personIds: [who] } };
   }, written);
-  const back = () => (history.length > 1 ? history.back() : go(`#person-${who}`, true));
+  // 存檔途中就按了返回，存完不能再多退一頁
+  const left = useRef(false);
+  const back = () => {
+    if (left.current) return;
+    left.current = true;
+    if (history.length > 1) history.back();
+    else go(`#person-${who}`, true);
+  };
   const leave = () => {
     close();
     back();
