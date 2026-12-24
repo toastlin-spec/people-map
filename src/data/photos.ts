@@ -33,7 +33,7 @@ function toJpeg(src: ImageBitmap, max: number): Promise<Blob> {
   });
 }
 
-async function compressOne(file: Blob): Promise<PhotoBlobs> {
+async function withBitmap<T>(file: Blob, use: (bmp: ImageBitmap) => Promise<T>): Promise<T> {
   let bmp: ImageBitmap;
   try {
     bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -41,20 +41,26 @@ async function compressOne(file: Blob): Promise<PhotoBlobs> {
     throw new PhotoUnreadable();
   }
   try {
-    return { full: await toJpeg(bmp, 1600), thumb: await toJpeg(bmp, 256), ...fitWithin(bmp.width, bmp.height, 1600) };
+    return await use(bmp);
   } finally {
     bmp.close();
   }
 }
 
+const compressOne = (file: Blob): Promise<PhotoBlobs> =>
+  withBitmap(file, async (bmp) => ({ full: await toJpeg(bmp, 1600), thumb: await toJpeg(bmp, 256), ...fitWithin(bmp.width, bmp.height, 1600) }));
+
 let queue: Promise<unknown> = Promise.resolve();
 
 /** 一次只處理一張，避免手機記憶體不足。無法讀取時拋出 PhotoUnreadable。 */
-export function compress(file: Blob): Promise<PhotoBlobs> {
-  const job = queue.then(() => compressOne(file));
+function oneByOne<T>(work: () => Promise<T>): Promise<T> {
+  const job = queue.then(work);
   queue = job.catch(() => {});
   return job;
 }
+export const compress = (file: Blob): Promise<PhotoBlobs> => oneByOne(() => compressOne(file));
+/** 從雲端下載的相片已經壓縮過，只需要縮圖。 */
+export const thumbOf = (full: Blob): Promise<Blob> => oneByOne(() => withBitmap(full, (bmp) => toJpeg(bmp, 256)));
 
 /** Blob 的暫時網址；元件卸載時釋放。 */
 export function useBlobUrl(blob: Blob | null | undefined): string | null {
