@@ -171,6 +171,47 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .via { padding-left: 34px; display: grid; gap: 10px; }
 .form-end { display: grid; gap: 10px; }
 
+/* 語音記錄 */
+.listen { min-height: 100dvh; padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); background: #16181d; color: #ffffff; display: flex; flex-direction: column; }
+.listen header { height: 60px; padding: 0 8px 0 20px; display: flex; align-items: center; }
+.listen h1 { flex: 1; font-size: 18px; font-weight: 700; }
+.listen .new-person { min-height: 44px; padding: 0 12px; display: flex; align-items: center; text-underline-offset: 4px; }
+.heard { margin: 28px 24px 0; font-size: 34px; line-height: 1.6; font-weight: 700; overflow-wrap: anywhere; }
+.heard .hint { font-size: 20px; font-weight: 400; color: #c3c9d2; }
+.heard mark { background: none; color: #ffd43b; text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 8px; }
+.found { min-height: 26px; margin: 28px 24px; color: #c3c9d2; }
+.listen-end { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.listen-end .btn { color: #ffffff; }
+.privacy { font-size: 14px; color: #c3c9d2; }
+.big { width: 128px; height: 128px; border: 0; border-radius: 50%; background: #ffd43b; color: #16181d; font-size: 18px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+.big:disabled { background: #3a3f48; color: #c3c9d2; }
+.bars { height: 64px; display: flex; align-items: center; gap: 7px; }
+.bars span { width: 6px; border-radius: 3px; background: #ffd43b; transform: scaleY(0.12); }
+.bars[data-on='true'] span { animation: bar 0.6s ease-in-out infinite alternate; }
+@keyframes bar { from { transform: scaleY(0.45); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .bars[data-on='true'] span { animation: none; transform: scaleY(0.7); } }
+.tip { padding: 14px 16px; border-radius: 12px; background: var(--yellow); color: #16181d; font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 14px; }
+.tip svg { flex: none; }
+.label { margin-bottom: 8px; font-size: 15px; font-weight: 700; }
+.ask { padding: 14px 16px; border: 3px solid var(--yellow); border-radius: 12px; display: grid; gap: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { max-width: 100%; min-height: 48px; padding: 0 2px 0 14px; border: 3px solid var(--dept); border-radius: 24px; background: none; font-weight: 700; display: flex; align-items: center; overflow-wrap: anywhere; }
+.chip button { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.chip.add { padding: 0 16px; border: 1.5px dashed var(--muted); font-weight: 400; gap: 6px; cursor: pointer; }
+.task-card { width: 100%; margin-bottom: 8px; padding: 14px 16px; border: 0; border-radius: 12px; background: var(--yellow); color: #16181d; text-align: left; display: grid; gap: 4px; overflow-wrap: anywhere; cursor: pointer; }
+.task-card strong { font-size: 18px; }
+.due { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.record section > .btn.plain, .time { margin-left: -8px; }
+.time { font-weight: 400; color: var(--muted); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.with-remove { position: relative; }
+.with-remove .icon-btn { position: absolute; right: 0; top: 0; }
+.with-remove .icon-btn svg { padding: 3px; border-radius: 50%; background: #16181d; color: #ffffff; box-sizing: content-box; }
+.save-bar { position: sticky; bottom: 0; z-index: 1; margin: 0 -20px; padding: 12px 20px calc(16px + env(safe-area-inset-bottom)); background: var(--bg); display: grid; gap: 8px; }
+.radios { flex-wrap: wrap; gap: 0 24px; }
+.date-field { display: flex; align-items: end; gap: 6px; }
+.date-field .field { flex: 1; }
+
 /* 對話框 */
 .dialog { width: min(100vw - 32px, 440px); max-height: min(85dvh, 720px); padding: 0; border: 0; border-radius: 16px; background: var(--bg); color: var(--ink); overflow: auto; }
 .dialog.full { width: min(100vw - 24px, 900px); max-height: 94dvh; }

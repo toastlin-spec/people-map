@@ -131,3 +131,18 @@ it('取消後不再有任何回呼', () => {
   vi.advanceTimersByTime(10000);
   expect([c.onText, c.onEnd, c.onFail].some((f) => f.mock.calls.length)).toBe(false);
 });
+
+it('說話停頓的地方補上逗號，已有標點或還在變動的文字不補', () => {
+  const c = cb();
+  startSpeech(c);
+  FakeRecognition.last.say(['跟阿明說', true], ['給我報價單', true], ['。', true], ['王副', false], ['總', false]);
+  expect(c.onText).toHaveBeenLastCalledWith('跟阿明說，給我報價單。王副總', false);
+});
+
+it('麥克風真正開始時通知一次', () => {
+  const c = { ...cb(), onStart: vi.fn() };
+  startSpeech(c);
+  expect(c.onStart).not.toHaveBeenCalled();
+  FakeRecognition.last.onstart?.();
+  expect(c.onStart).toHaveBeenCalledTimes(1);
+});

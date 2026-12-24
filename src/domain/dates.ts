@@ -33,3 +33,10 @@ export function formatMoment(at: number, todayStr: string): string {
   const day = today(d);
   return day === todayStr ? `今天 ${time}` : `${formatDay(day, todayStr)}${time}`;
 }
+
+/** 給 <input type="datetime-local"> 使用。 */
+export function toLocalInput(at: number): string {
+  const d = new Date(at);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${today(d)}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}

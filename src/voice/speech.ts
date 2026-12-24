@@ -1,6 +1,8 @@
 export type SpeechFail = 'unsupported' | 'denied' | 'no-start' | 'error';
 
 export interface SpeechCallbacks {
+  /** 麥克風真正開始收音。 */
+  onStart?(): void;
   onText(text: string, final: boolean): void;
   onEnd(): void;
   onFail(why: SpeechFail): void;
@@ -27,6 +29,16 @@ interface Recognition {
 const DENIED = new Set(['not-allowed', 'service-not-allowed']);
 /** 沒說話或自己取消，不算故障。 */
 const HARMLESS = new Set(['no-speech', 'aborted']);
+
+const PUNCTUATION = /[，。、；！？,.;!?\s]/;
+
+/** 確定的片段之間是說話的停頓，補上逗號才好整理。 */
+function joinParts(parts: [string, boolean][]): string {
+  return parts.reduce((all, [text], i) => {
+    const pause = i > 0 && parts[i - 1][1] && all && text && !PUNCTUATION.test(all.slice(-1)) && !PUNCTUATION.test(text[0]);
+    return all + (pause ? '，' : '') + text;
+  }, '');
+}
 
 /** 必須直接由點擊呼叫，否則 iPhone 不允許使用麥克風。 */
 export function startSpeech(cb: SpeechCallbacks, opts: { startTimeoutMs?: number } = {}): SpeechSession {
@@ -58,11 +70,15 @@ export function startSpeech(cb: SpeechCallbacks, opts: { startTimeoutMs?: number
   rec.lang = 'zh-TW';
   rec.interimResults = true;
   rec.continuous = true;
-  rec.onstart = () => clearTimeout(timer);
+  rec.onstart = () => {
+    if (!live) return;
+    clearTimeout(timer);
+    cb.onStart?.();
+  };
   rec.onresult = (e) => {
     if (!live) return;
     const parts = Array.from(e.results);
-    cb.onText(parts.map((p) => p[0].transcript).join(''), parts.every((p) => p.isFinal));
+    cb.onText(joinParts(parts.map((p) => [p[0].transcript, p.isFinal])), parts.every((p) => p.isFinal));
   };
   rec.onerror = (e) => {
     if (!HARMLESS.has(e.error)) fail(DENIED.has(e.error) ? 'denied' : 'error');

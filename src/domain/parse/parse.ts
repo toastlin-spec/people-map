@@ -90,19 +90,21 @@ function findTask(text: string, names: NameHit[], dates: DateHit[]): Parsed['tas
     const ask = ASK_BEFORE.test(before) && !PUNCTUATION.test(after);
     if (!toMe && !say && !ask) continue;
     const from = n.end + (toMe ?? say ?? [''])[0].length;
-    const { content, dueDate } = readTask(text, from, dates);
+    const { content, dueDate } = readTask(text, from, dates, names);
     return content ? { direction: toMe ? 'toMe' : 'byMe', candidates: n.candidates, content, dueDate } : null;
   }
   return null;
 }
 
 /** 取第一段有內容的文字；期限可以在同一段，或前後只有期限的段落。 */
-function readTask(text: string, from: number, dates: DateHit[]): { content: string; dueDate: string | null } {
+function readTask(text: string, from: number, dates: DateHit[], names: NameHit[]): { content: string; dueDate: string | null } {
   let dueDate: string | null = null;
   let content = '';
   for (const part of text.slice(from).matchAll(/[^，。；！？,;!?\n]+/g)) {
     let at = from + part.index;
-    const end = at + part[0].length;
+    let end = at + part[0].length;
+    // 語音常沒有標點：「報價單王副總也在」從「某人也…」斷開
+    end = names.find((n) => n.start > at && n.end <= end && text.startsWith('也', n.end))?.start ?? end;
     const hits = dates.filter((d) => d.start >= at && d.end <= end);
     let rest = '';
     for (const h of hits) {

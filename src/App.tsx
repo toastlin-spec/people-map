@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { loadDraft } from './data/draft';
+import { loadPrefs } from './data/prefs';
 import { init } from './data/repo';
 import { CheckScreen, returnedFromAuth } from './ui/CheckScreen';
 import { DataProvider, useData } from './ui/data';
@@ -7,6 +9,7 @@ import { Icon } from './ui/parts/Icon';
 import { NavBar } from './ui/parts/NavBar';
 import { PersonForm } from './ui/PersonForm';
 import { PersonScreen } from './ui/PersonScreen';
+import { RecordScreen } from './ui/RecordScreen';
 import { go, useRoute, type Route } from './ui/route';
 import { SettingsScreen } from './ui/SettingsScreen';
 
@@ -45,6 +48,7 @@ function Side({ route }: { route: Route }) {
 
 function Main({ route }: { route: Route }) {
   switch (route.name) {
+    case 'record': return <RecordScreen key={route.id ?? ''} id={route.id} />;
     case 'settings': return <SettingsScreen />;
     case 'check': return <CheckScreen />;
     default: return <MapScreen />;
@@ -55,14 +59,14 @@ function Shell() {
   const route = useRoute();
   const wide = useWide();
   const lastMain = useRef<Route>({ name: 'map' });
-  if (!isSide(route)) lastMain.current = route;
-  const main = lastMain.current;
+  if (!isSide(route) && route.name !== 'record') lastMain.current = route;
+  const main = isSide(route) ? lastMain.current : route;
 
   // 換畫面時回到最上方；電腦版只換右欄時，左邊不動
   const key = `${route.name}-${route.id ?? ''}`;
   useEffect(() => { if (!wide || !isSide(route)) scrollTo(0, 0); }, [key]);
 
-  const bare = !wide && (route.name === 'edit' || route.name === 'new-person');
+  const bare = !wide && (route.name === 'edit' || route.name === 'new-person' || route.name === 'record');
   return (
     <div className={`app ${bare ? 'bare' : ''}`}>
       {!bare && <NavBar current={main.name} />}
@@ -76,7 +80,7 @@ export function App() {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   useEffect(() => {
     if (returnedFromAuth) go('#check', true);
-    init().then(() => setState('ready'), () => setState('failed'));
+    init().then(() => Promise.all([loadDraft(), loadPrefs()])).then(() => setState('ready'), () => setState('failed'));
   }, []);
   if (state === 'loading') return null;
   if (state === 'failed') {

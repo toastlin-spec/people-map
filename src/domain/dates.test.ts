@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { addDays, formatDay, formatMoment, today, weekday } from './dates';
+import { addDays, formatDay, formatMoment, today, toLocalInput, weekday } from './dates';
 
 it('半夜和清晨都使用當地日期', () => {
   expect(today(new Date(2026, 11, 24, 0, 30))).toBe('2026-12-24');
@@ -19,4 +19,9 @@ it('同一年只顯示月日，不同年才加年份', () => {
 it('時間點：今天顯示「今天」，其他顯示日期', () => {
   expect(formatMoment(new Date(2026, 11, 24, 14, 32).getTime(), '2026-12-24')).toBe('今天 14:32');
   expect(formatMoment(new Date(2026, 11, 21, 9, 5).getTime(), '2026-12-24')).toBe('12/21（一）09:05');
+});
+it('時間欄位使用當地時間，來回轉換不變', () => {
+  const at = new Date(2026, 11, 24, 7, 5).getTime();
+  expect(toLocalInput(at)).toBe('2026-12-24T07:05');
+  expect(new Date(toLocalInput(at)).getTime()).toBe(at);
 });

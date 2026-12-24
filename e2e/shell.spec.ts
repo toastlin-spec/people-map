@@ -46,7 +46,8 @@ test('拍照：讀得到相片就通過，讀不到就說明', async ({ page }) 
 
 test('語音：顯示聽到的字', async ({ page }) => {
   await page.addInitScript(() => {
-    (window as never as Record<string, unknown>).webkitSpeechRecognition = class {
+    const w = window as never as Record<string, unknown>;
+    w.SpeechRecognition = w.webkitSpeechRecognition = class {
       onstart?: () => void; onresult?: (e: unknown) => void; onend?: () => void;
       start() {
         setTimeout(() => { this.onstart?.(); this.onresult?.({ results: [Object.assign([{ transcript: '今天天氣很好' }], { isFinal: true })] }); }, 10);

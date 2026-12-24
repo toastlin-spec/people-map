@@ -85,6 +85,11 @@ describe('交辦', () => {
   ])('%s', (text, direction, id, content, dueDate) => {
     expect(taskOf(text)).toEqual({ direction, candidates: [id], content, dueDate });
   });
+  it.each([
+    ['跟阿明說下週三前給我新機台的報價單王副總也在', '新機台的報價單'],
+    ['請小陳明天交測試報告小美也會幫忙', '交測試報告'],
+    ['請小陳把報告交給王副總', '報告交給王副總'],
+  ])('沒有標點：「%s」的交辦是「%s」', (text, content) => expect(taskOf(text)).toMatchObject({ content }));
   it('下一句的日期不是期限，除非整句就只有期限', () => {
     expect(taskOf('請小美寄合約，明天我要開會')).toMatchObject({ content: '寄合約', dueDate: null });
     expect(taskOf('請小美寄合約，明天以前')).toMatchObject({ content: '寄合約', dueDate: '2026-12-25' });
