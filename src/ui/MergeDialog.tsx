@@ -34,7 +34,7 @@ export function MergeDialog({ id, onClose }: { id: Id; onClose(): void }) {
           <tr><th scope="col" /><th scope="col">{fromName}</th><th scope="col">{intoName}</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">照片</th><td><Avatar person={from} size={48} /></td><td><Avatar person={into} size={48} /></td></tr>
+          <tr><th scope="row">照片</th><td><Avatar person={from} size={52} /></td><td><Avatar person={into} size={52} /></td></tr>
           {ROWS.filter(([k]) => from[k] || into[k]).map(([k, label]) => (
             <tr key={k}>
               <th scope="row">{label}</th>

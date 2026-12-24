@@ -49,8 +49,9 @@ export function fitCircle(text: string, inner: number): { lines: string[]; size:
     const t = n === chars.length ? text : `${chars.slice(0, n).join('').trim()}…`;
     for (const lines of [[t], split(t)]) {
       if (!lines) continue;
-      // 四個角剛好碰到圓；字的筆畫比字框小，所以可以多放一點
-      const size = Math.min(inner * 0.42, (inner * 1.08) / Math.hypot(Math.max(...lines.map(widthOf)), lines.length * LINE));
+      const width = Math.max(...lines.map(widthOf));
+      // 左右留白，四個角差不多碰到圓；字的筆畫比字框小，所以可以多放一點
+      const size = Math.min(inner * 0.42, (inner * 0.92) / width, (inner * 1.04) / Math.hypot(width, lines.length * LINE));
       if (size >= MIN_SIZE) return { lines, size };
     }
   }

@@ -78,7 +78,7 @@ test('長的職務排在圓圈裡，不會超出', async ({ page }) => {
       const b = r.getBoundingClientRect();
       const line = s.getBoundingClientRect();
       const h = Math.max(Math.abs(line.top - c.top - c.height / 2), Math.abs(line.bottom - c.top - c.height / 2));
-      return Math.hypot(b.width / 2, h) > inner * 1.12;
+      return Math.hypot(b.width / 2, h) > inner * 1.08;
     }).map((s) => s.textContent);
   }));
   expect(over).toEqual([]);

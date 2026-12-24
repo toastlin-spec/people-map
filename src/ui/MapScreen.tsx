@@ -231,7 +231,7 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
           <h2>未連結</h2>
           <ul>
             {layout.unlinked.map((id) => (
-              <li key={id}><a href={`#person-${id}`}><Avatar person={people.get(id)!} size={48} />{displayName(id, people)}</a></li>
+              <li key={id}><a href={`#person-${id}`}><Avatar person={people.get(id)!} size={52} />{displayName(id, people)}</a></li>
             ))}
           </ul>
         </section>

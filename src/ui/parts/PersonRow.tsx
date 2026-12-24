@@ -13,7 +13,7 @@ export function PersonRow({ person, note }: { person: Person; note?: string }) {
   const sub = note ?? (aboutOf(person) || (person.alias || person.name ? person.clue : ''));
   return (
     <>
-      <Avatar person={person} size={48} />
+      <Avatar person={person} size={52} />
       <span className="two-line">
         <strong>{displayName(person.id, people)}</strong>
         {sub && <span className="muted">{sub}</span>}

@@ -51,12 +51,16 @@ it('三個字以內一行，四到六個字分兩行，更長的用「…」', (
 it('英文只在空白處換行', () => {
   expect(fit('PM')).toEqual(['PM']);
   expect(fit('Sales Rep')).toEqual(['Sales', 'Rep']);
-  expect(fit('Manager')).toEqual(['Mana…']);
+  expect(fit('Manager')).toEqual(['Man…']);
 });
 it('小圓圈放得比較少，大圓圈四個字也是一行；字級都不小於 13', () => {
-  expect(fit('業務副總經理', 40)).toEqual(['業務', '副…']);
+  expect(fit('業務副總經理', 44)).toEqual(['業務', '副…']);
+  expect(fit('工程師', 44)).toEqual(['工程師']);
   expect(fit('業務經理', 80)).toEqual(['業務經理']);
-  for (const inner of [40, 48, 80]) for (const t of ['會', '會計', '工程師', '資深軟體工程師', 'Sales Manager', '𠮷田𠮷田𠮷田𠮷田']) {
-    expect(fitCircle(t, inner).size).toBeGreaterThanOrEqual(13);
+  for (const inner of [44, 48, 80]) for (const t of ['會', '會計', '工程師', '資深軟體工程師', 'Sales Manager', '𠮷田𠮷田𠮷田𠮷田']) {
+    const { lines, size } = fitCircle(t, inner);
+    expect(size).toBeGreaterThanOrEqual(13);
+    // 左右都要留白，不能貼到圓框
+    for (const l of lines) if (!/[a-z]/i.test(l)) expect(Array.from(l).length * size).toBeLessThanOrEqual(inner * 0.92 + 0.01);
   }
 });
