@@ -208,7 +208,9 @@ it('雲端被清空 → 由本機重新上傳全部資料與相片', async () =>
   cloud.files.clear();
   await sync();
   expect(cloud.files.size).toBe(2);
-  await sync('電腦');
+  expect(await sync('電腦')).toMatchObject({ received: 1, conflicts: 0 });
+  // 還沒填過的「我」兩台各有一份，由裝置編號決定留哪一份，手機再同步一次才會完全相同
+  await sync('手機');
   expect(await dump('電腦')).toEqual(await dump('手機'));
 });
 
