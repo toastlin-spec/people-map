@@ -190,7 +190,7 @@ details[open] summary::before { content: '－'; }
 .form-end { display: grid; gap: 10px; }
 
 /* 合併人物 */
-.merge { justify-self: start; margin-left: -12px; }
+.merge { justify-self: start; margin-left: -8px; }
 .compare { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 15px; }
 .compare th, .compare td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .compare th:first-child { width: 76px; padding-left: 0; color: var(--muted); font-weight: 400; }
