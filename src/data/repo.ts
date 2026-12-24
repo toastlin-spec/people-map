@@ -139,6 +139,23 @@ export function clearPlaces(): Promise<void> {
   });
 }
 
+/** 以舊版的內容做一次新的修改，之後同步也會採用它。 */
+export function restoreCopy(copyId: Id): Promise<void> {
+  return db.transaction('rw', [db.person, db.relation, db.record, db.task, db.conflictCopy, db.meta], async () => {
+    const copy = await db.conflictCopy.get(copyId);
+    if (!copy?.snapshot || copy.deletedAt) return;
+    const { id: _, createdAt: _c, updatedAt: _u, deviceId: _d, ...old } = copy.snapshot as Base;
+    await write(copy.entityType, copy.entityId, old);
+    await write('conflictCopy', copyId, { deletedAt: Date.now() });
+  });
+}
+
+/** 清掉這台裝置上的所有資料，之後要重新載入頁面。 */
+export async function clearDevice(): Promise<void> {
+  await db.delete();
+  localStorage.clear();
+}
+
 export interface TaskInput {
   id?: Id;
   personId: Id;

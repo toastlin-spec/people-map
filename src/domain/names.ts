@@ -12,10 +12,13 @@ export function resolveId(id: Id, people: ReadonlyMap<Id, Person>): Id {
   }
 }
 
+/** 他自己的名稱，已刪除或已合併的人也適用。 */
+export const ownName = (p: Person): string => p.alias || p.name || (p.isMe ? '我' : `？${p.clue}`);
+
 export function displayName(id: Id, people: ReadonlyMap<Id, Person>): string {
   const p = people.get(resolveId(id, people));
   if (!p || p.deletedAt) return '已刪除的人';
-  return p.alias || p.name || (p.isMe ? '我' : `？${p.clue}`);
+  return ownName(p);
 }
 
 /** 圓圈裡的一個字：阿明取「明」，王副總取「王」。 */

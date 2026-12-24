@@ -46,7 +46,7 @@ export function MergeDialog({ id, onClose }: { id: Id; onClose(): void }) {
           {!!(from.tags.length || into.tags.length) && <tr><th scope="row">標籤</th><td>{from.tags.join('、')}</td><td>{into.tags.join('、')}</td></tr>}
         </tbody>
       </table>
-      <p>記錄、交辦、關係和相片都會移到「{intoName}」，空白的欄位會自動補上。兩邊寫得不一樣時，保留「{intoName}」的。合併後無法自動分開。</p>
+      <p>記錄、交辦、關係和相片都會移到「{intoName}」，空白的欄位會自動補上。兩邊寫得不一樣時，保留「{intoName}」的。30 天內可以在「設定」的「最近刪除」還原，把兩人分開。</p>
       {failed && <p role="alert">沒有合併成功，資料沒有改變。請再試一次。</p>}
       <div className="row">
         <button className="btn outline grow" onClick={onClose}>取消</button>

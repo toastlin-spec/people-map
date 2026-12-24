@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GOOGLE_CLIENT_ID } from '../config';
-import { AuthError, preloadAuth, startRedirect, takeRedirectToken, tokenByPopup } from '../sync/auth';
+import { AuthError, preloadAuth, startRedirect, tokenByPopup } from '../sync/auth';
+import { returned } from '../sync/returned';
 import { startSpeech, type SpeechSession } from '../voice/speech';
 
 type Key = 'installed' | 'camera' | 'speech' | 'popup' | 'redirect' | 'drive';
@@ -22,17 +23,6 @@ const SAVED = 'check-results';
 const isInstalled = () =>
   matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 const codeOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-// 只在載入時取一次；放在元件外，開發模式重複執行也不會取兩次
-let returned: { token?: string; error?: string } | null = null;
-try {
-  const token = takeRedirectToken();
-  if (token) returned = { token };
-} catch (e) {
-  returned = { error: codeOf(e) };
-}
-
-export const returnedFromAuth = returned !== null;
 
 function loadSaved(): Partial<Record<Key, Result>> {
   try {
@@ -69,10 +59,10 @@ export function CheckScreen() {
     r.installed = isInstalled()
       ? { ok: true, note: '' }
       : { ok: false, note: '請用 Safari 開啟這一頁，按「分享」，選「加入主畫面」，再從主畫面的圖示打開。' };
-    if (returned) r.redirect = returned.token ? { ok: true, note: '' } : { ok: false, note: `錯誤代碼：${returned.error}` };
+    if (returned?.forCheck) r.redirect = returned.token ? { ok: true, note: '' } : { ok: false, note: `錯誤代碼：${returned.error}` };
     return r;
   });
-  const [token, setToken] = useState<string | null>(returned?.token ?? null);
+  const [token, setToken] = useState<string | null>((returned?.forCheck && returned.token) || null);
   const [heard, setHeard] = useState('');
   const [session, setSession] = useState<SpeechSession | null>(null);
   const [authReady, setAuthReady] = useState(false);

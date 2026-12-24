@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { loadDrafts } from './data/draft';
 import { loadPrefs } from './data/prefs';
 import { init } from './data/repo';
-import { CheckScreen, returnedFromAuth } from './ui/CheckScreen';
+import { purgeExpired } from './sync/purge';
+import { returned } from './sync/returned';
+import { CheckScreen } from './ui/CheckScreen';
 import { DataProvider, useData } from './ui/data';
 import { MapScreen } from './ui/MapScreen';
 import { Icon } from './ui/parts/Icon';
@@ -14,6 +16,7 @@ import { RecordScreen, TalkScreen } from './ui/RecordScreen';
 import { go, useRoute, type Route } from './ui/route';
 import { SearchScreen } from './ui/SearchScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
+import { resumeSync } from './ui/syncer';
 import { TasksScreen } from './ui/TasksScreen';
 
 function useWide(): boolean {
@@ -87,8 +90,12 @@ function Shell() {
 export function App() {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   useEffect(() => {
-    if (returnedFromAuth) go('#check', true);
-    init().then(() => Promise.all([loadDrafts(), loadPrefs()])).then(() => setState('ready'), () => setState('failed'));
+    if (returned?.forCheck) go('#check', true);
+    init().then(() => Promise.all([loadDrafts(), loadPrefs()])).then(() => {
+      setState('ready');
+      resumeSync();
+      void purgeExpired(Date.now()).catch(() => {}); // 下次啟動或同步時會再清一次
+    }, () => setState('failed'));
   }, []);
   if (state === 'loading') return null;
   if (state === 'failed') {

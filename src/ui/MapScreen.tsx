@@ -12,6 +12,7 @@ import { Avatar, deptStyle } from './parts/Avatar';
 import { Confirm } from './parts/Dialog';
 import { Icon } from './parts/Icon';
 import { jobOf } from './parts/PersonRow';
+import { SyncBanner } from './parts/SyncBanner';
 import { go } from './route';
 import { usePanZoom, type NodeDrag, type View } from './usePanZoom';
 
@@ -163,6 +164,7 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
         <h1>人脈地圖</h1>
         <a className="btn plain" href="#new-person"><Icon name="plus" size={20} />新增人物</a>
       </header>
+      <SyncBanner />
       <div className="map-area">
         <section className="map" ref={box} aria-label="關係圖" onClick={(e) => { if (!(e.target as Element).closest('button')) clear(); }}>
           <div className="map-world" ref={world}>
