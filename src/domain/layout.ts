@@ -21,6 +21,8 @@ export interface MapLayout {
   nodes: MapNode[];
   edges: MapEdge[];
   unlinked: Id[];
+  /** 人數多到需要收合部門。 */
+  collapsing: boolean;
   /** 第 1 圈起，上下方向還沒拉長的半徑。 */
   ringRadii: number[];
 }
@@ -102,7 +104,8 @@ function groupFirstRing(root: Tree, collapse: boolean, expanded: ReadonlySet<str
 
 export function layoutMap({ people, relations, expanded, stretchY, collapseAbove = 30 }: Input): MapLayout {
   const { root, unlinked } = buildTree(people, relations);
-  groupFirstRing(root, size(root) - 1 > collapseAbove, expanded);
+  const collapsing = size(root) - 1 > collapseAbove;
+  groupFirstRing(root, collapsing, expanded);
 
   // 最外圈的人和掛在他下面的人同在一圈，所以自己也要佔一格
   const weights = new Map<Tree, number>();
@@ -145,6 +148,7 @@ export function layoutMap({ people, relations, expanded, stretchY, collapseAbove
     }),
     edges: placed.flatMap(({ t, parent }) => (parent ? [{ from: parent.id, to: t.id, department: t.department }] : [])),
     unlinked,
+    collapsing,
     ringRadii,
   };
 }

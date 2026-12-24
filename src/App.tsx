@@ -7,6 +7,7 @@ import { DataProvider, useData } from './ui/data';
 import { MapScreen } from './ui/MapScreen';
 import { Icon } from './ui/parts/Icon';
 import { NavBar } from './ui/parts/NavBar';
+import { UpdateBar } from './ui/parts/UpdateBar';
 import { PersonForm } from './ui/PersonForm';
 import { PersonScreen } from './ui/PersonScreen';
 import { RecordScreen } from './ui/RecordScreen';
@@ -48,14 +49,14 @@ function Side({ route }: { route: Route }) {
   return <FormPage key={route.id ?? ''} id={route.name === 'edit' ? route.id : undefined} />;
 }
 
-function Main({ route }: { route: Route }) {
+function Main({ route, wide, personId }: { route: Route; wide: boolean; personId: string | null }) {
   switch (route.name) {
     case 'record': return <RecordScreen key={route.id ?? ''} id={route.id} />;
     case 'search': return <SearchScreen />;
     case 'tasks': return <TasksScreen />;
     case 'settings': return <SettingsScreen />;
     case 'check': return <CheckScreen />;
-    default: return <MapScreen />;
+    default: return <MapScreen wide={wide} personId={personId} />;
   }
 }
 
@@ -73,8 +74,9 @@ function Shell() {
   const bare = !wide && (route.name === 'edit' || route.name === 'new-person' || route.name === 'record');
   return (
     <div className={`app ${bare ? 'bare' : ''}`}>
+      {route.name !== 'record' && <UpdateBar />}
       {!bare && <NavBar current={main.name} />}
-      {(wide || !isSide(route)) && <main><Main route={main} /></main>}
+      {(wide || !isSide(route)) && <main><Main route={main} wide={wide} personId={isSide(route) ? (route.id ?? null) : null} /></main>}
       {isSide(route) && <aside key={key} role="region" aria-label="人物卡"><Side route={route} /></aside>}
     </div>
   );

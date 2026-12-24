@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { byId, person, task } from '../test/factory';
-import { calendarUrl, openCount, overdueDays, sortTasks } from './tasks';
+import { calendarUrl, openCounts, overdueDays, sortTasks } from './tasks';
 
 const T = '2026-12-24';
 it('逾期排最前，其次依期限，沒有期限的最後', () => {
@@ -20,7 +20,7 @@ it('逾期天數；今天到期和已完成都不算逾期', () => {
 it('未完成數包含兩個方向，以及合併過來的人', () => {
   const ppl = byId(person('ming'), person('unk', { deletedAt: 1, mergedInto: 'ming' }));
   const list = [task('1', '', null), task('2', '', null, 'toMe', { personId: 'unk' }), task('3', '', null, 'byMe', { doneAt: 1 }), task('4', '', null, 'byMe', { deletedAt: 1 }), task('5', '', null, 'byMe', { personId: 'li' })];
-  expect(openCount('ming', list, ppl)).toBe(2);
+  expect([...openCounts(list, ppl)]).toEqual([['ming', 2], ['li', 1]]);
 });
 it('日曆連結帶入內容、對象與全天日期', () => {
   const u = calendarUrl(task('a', '報價單 A&B', '2026-12-31'), '阿明');

@@ -189,6 +189,49 @@ details[open] summary::before { content: '－'; }
 .via { padding-left: 34px; display: grid; gap: 10px; }
 .form-end { display: grid; gap: 10px; }
 
+/* 新版本提示 */
+.update { position: fixed; z-index: 3; top: calc(8px + env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 440px; margin: 0 auto; padding: 4px 6px 4px 16px; border-radius: 12px; background: var(--yellow); color: #16181d; box-shadow: 0 4px 16px rgb(0 0 0 / 0.25); display: flex; align-items: center; }
+.update p { flex: 1; font-weight: 700; }
+.update .btn { color: #16181d; }
+.update .btn:first-of-type { text-decoration: underline; text-underline-offset: 4px; }
+
+/* 地圖 */
+.map-screen { height: calc(100dvh - var(--nav) - env(safe-area-inset-bottom)); padding-top: env(safe-area-inset-top); display: flex; flex-direction: column; }
+.map-screen .page-head { flex: none; padding: 0 20px; }
+.map-area { position: relative; flex: 1; min-height: 0; }
+.map { position: absolute; inset: 0; overflow: clip; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.map:active { cursor: grabbing; }
+.map-world { --label: 1; position: absolute; left: 50%; top: 50%; transform-origin: 0 0; }
+.map-world svg { position: absolute; overflow: visible; }
+.map-world ellipse { fill: none; stroke: var(--line); stroke-width: 2; }
+.map-world line { stroke: var(--dept); stroke-width: 7; stroke-linecap: round; transition: opacity 0.15s; }
+.map-world line.cross { stroke: var(--ink); stroke-width: 4; stroke-dasharray: 1 8; }
+.node { position: absolute; width: 92px; margin-left: -46px; padding: 0; border: 0; background: none; line-height: 1.25; display: flex; flex-direction: column; align-items: center; transition: opacity 0.15s; cursor: pointer; }
+.node .avatar, .bubble { box-sizing: border-box; }
+.node[aria-pressed='true'] .avatar { background: var(--yellow); color: #16181d; }
+.node.me .avatar { font-weight: 900; font-size: 24px !important; }
+.bubble { width: 64px; height: 64px; border-radius: 50%; background: var(--dept); color: var(--on-dept); font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.node-name, .node-dept { max-width: 100%; padding: 0 4px; background: var(--bg); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-name { margin-top: 1px; font-size: calc(15px * var(--label)); font-weight: 700; }
+.node-dept { font-size: calc(13px * var(--label)); line-height: 1.15; color: var(--muted); }
+.badge { position: absolute; left: calc(50% + 10px); top: -8px; min-width: 24px; height: 24px; padding: 0 5px; border: 2px solid var(--bg); border-radius: 12px; background: #c92a2a; color: #ffffff; font-size: 14px; font-weight: 700; line-height: 20px; }
+.map-chips { position: absolute; left: 12px; right: 12px; top: 0; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+.map-chips .chip { padding: 0 12px; gap: 6px; background: var(--bg); pointer-events: auto; cursor: pointer; }
+.map-start { position: absolute; inset: auto 20px 18%; text-align: center; font-size: 18px; font-weight: 700; pointer-events: none; }
+.map-hint { position: absolute; right: 16px; bottom: 26px; width: 132px; font-size: 14px; color: var(--muted); text-align: right; pointer-events: none; }
+.map-home { position: absolute; left: 16px; bottom: 26px; min-height: 44px; padding: 0 14px; background: var(--bg); }
+.small-card-box { position: absolute; inset: auto 12px 28px; }
+.small-card { padding: 14px 16px; border-radius: 14px; background: light-dark(#16181d, #2b303a); color: #ffffff; font-size: 15px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.small-card strong { margin-right: 6px; font-size: 20px; }
+.small-card span { color: #d5dae1; }
+.small-last { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.small-card .btn { margin-top: 8px; font-size: 16px; }
+.unlinked { flex: none; padding: 6px 0 24px 20px; border-top: 1px solid var(--line); background: var(--bg); }
+.unlinked h2 { font-size: 14px; }
+.unlinked ul { padding-right: 20px; display: flex; gap: 16px; overflow-x: auto; }
+.unlinked li { flex: none; }
+.unlinked a { min-height: 48px; font-weight: 700; text-decoration: none; display: flex; align-items: center; gap: 8px; }
+
 /* 語音記錄 */
 .listen { min-height: 100dvh; padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); background: #16181d; color: #ffffff; display: flex; flex-direction: column; }
 .listen header { height: 60px; padding: 0 8px 0 20px; display: flex; align-items: center; }
@@ -261,6 +304,7 @@ details[open] summary::before { content: '－'; }
   .app:has(> aside) { grid-template-columns: 220px minmax(0, 1fr) 420px; }
   .app > main, .app > aside { height: 100dvh; overflow: auto; }
   .app > aside { border-left: 1px solid var(--line); }
+  .map-screen { height: 100dvh; }
   .nav { position: static; height: auto; padding: 20px 16px; background: #16181d; color: #ffffff; border: 0; border-right: 1px solid light-dark(#16181d, #3a3f48); flex-direction: column; align-items: stretch; gap: 6px; }
   .nav .brand { display: block; margin-bottom: 18px; padding: 0 14px; font-size: 24px; font-weight: 900; }
   .nav a, .nav a.mic { flex: none; width: auto; height: 48px; margin: 0; padding: 0 14px; border: 0; border-radius: 10px; color: #ffffff; background: none; font-size: 17px; font-weight: 700; flex-direction: row; justify-content: flex-start; gap: 12px; }

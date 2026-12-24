@@ -19,7 +19,7 @@ export function Avatar({ person, size = 48, label }: { person: Person; size?: nu
   const style = { ...useDeptStyle(person), width: size, height: size, fontSize: size * 0.4, borderWidth: Math.max(4, Math.round(size / 15)) };
   return (
     <span className={`avatar ${person.isMe ? 'me' : ''}`} style={style} aria-hidden={label ? undefined : true}>
-      {url ? <img src={url} alt={label ?? ''} /> : avatarChar(displayName(person.id, people))}
+      {url ? <img src={url} alt={label ?? ''} /> : person.isMe ? '我' : avatarChar(displayName(person.id, people))}
     </span>
   );
 }

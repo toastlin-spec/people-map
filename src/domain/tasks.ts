@@ -12,8 +12,15 @@ export function overdueDays(task: Task, todayStr: string): number {
   return task.doneAt || !task.dueDate ? 0 : Math.max(0, daysBetween(task.dueDate, todayStr));
 }
 
-export function openCount(personId: Id, tasks: Task[], people: ReadonlyMap<Id, Person>): number {
-  return tasks.filter((t) => !t.doneAt && !t.deletedAt && resolveId(t.personId, people) === personId).length;
+/** 每個人未完成的交辦數，兩個方向都算。 */
+export function openCounts(tasks: Task[], people: ReadonlyMap<Id, Person>): Map<Id, number> {
+  const out = new Map<Id, number>();
+  for (const t of tasks) {
+    if (t.doneAt || t.deletedAt) continue;
+    const id = resolveId(t.personId, people);
+    out.set(id, (out.get(id) ?? 0) + 1);
+  }
+  return out;
 }
 
 export const directionText = (task: Pick<Task, 'direction'>, name: string): string =>
