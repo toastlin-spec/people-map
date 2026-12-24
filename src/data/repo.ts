@@ -1,6 +1,6 @@
 import type { Table } from 'dexie';
 import { revOf } from '../sync/merge';
-import { ME, type Base, type Direction, type EntityMap, type EntityType, type Fields, type Id, type Person, type PhotoBlobs, type RecordEntity, type Task } from '../domain/types';
+import { ME, type Base, type Direction, type EntityMap, type EntityType, type Fields, type Id, type Person, type Photo, type PhotoBlobs, type RecordEntity, type Task } from '../domain/types';
 import { db } from './db';
 
 const table = <T extends EntityType>(type: T) => db[type] as unknown as Table<EntityMap[T], Id>;
@@ -42,18 +42,18 @@ async function write<T extends EntityType>(type: T, id: Id, patch: Partial<Entit
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** 使用中的相片：沒刪除的人和記錄所指到的。 */
-export async function usedPhotos(): Promise<Set<Id>> {
-  const used = new Set<Id>();
-  await db.person.each((p) => { if (!p.deletedAt && p.avatarPhotoId) used.add(p.avatarPhotoId); });
-  await db.record.each((r) => { if (!r.deletedAt) r.photoIds.forEach((id) => used.add(id)); });
-  return used;
+/** 這些相片裡，還有人或記錄在用的。要讀完所有記錄，沒有相片要查時就不讀。 */
+export async function stillUsed(photos: Photo[]): Promise<Set<Id>> {
+  if (!photos.length) return new Set();
+  const used = new Set<Id | null>();
+  for (const p of await db.person.toArray()) if (!p.deletedAt) used.add(p.avatarPhotoId);
+  for (const r of await db.record.toArray()) if (!r.deletedAt) r.photoIds.forEach((id) => used.add(id));
+  return new Set(photos.map((p) => p.id).filter((id) => used.has(id)));
 }
 
 /** 合併兩台的修改或還原之後，還在使用的相片可能帶著刪除標記；不拿掉，滿 30 天就會被清除。 */
 export async function keepUsedPhotos(): Promise<void> {
-  const used = await usedPhotos();
-  for (const p of await db.photo.filter((x) => !!x.deletedAt && used.has(x.id)).toArray()) await write('photo', p.id, { deletedAt: null });
+  for (const id of await stillUsed(await db.photo.filter((p) => !!p.deletedAt).toArray())) await write('photo', id, { deletedAt: null });
 }
 
 /** 記錄回來時，跟著它一起刪除的待辦也回來；先前單獨刪除的維持刪除。 */

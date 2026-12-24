@@ -1,5 +1,5 @@
 import { db } from '../data/db';
-import { usedPhotos } from '../data/repo';
+import { stillUsed } from '../data/repo';
 import type { EntityMap, EntityType, Fields, Id } from '../domain/types';
 
 /** 刪除的內容和被覆蓋的舊版保留這麼久。 */
@@ -22,12 +22,15 @@ export function purgeExpired(now: number): Promise<Id[]> {
   return db.transaction('rw', [db.person, db.relation, db.record, db.task, db.photo, db.conflictCopy, db.blobs], async () => {
     const expired = (at: number | null) => at !== null && now - at > KEEP_MS;
     const photos: Id[] = [];
-    const used = await usedPhotos();
     for (const type of Object.keys(EMPTY) as EntityType[]) {
       const empty = EMPTY[type]!;
       const table = db.table<EntityMap[EntityType], Id>(type);
-      const rows = await table.filter((e) => expired(e.deletedAt) && !(type === 'photo' && used.has(e.id))).toArray();
-      if (type === 'photo') photos.push(...rows.map((e) => e.id));
+      let rows = await table.filter((e) => expired(e.deletedAt)).toArray();
+      if (type === 'photo') {
+        const used = await stillUsed(rows as EntityMap['photo'][]);
+        rows = rows.filter((e) => !used.has(e.id));
+        photos.push(...rows.map((e) => e.id));
+      }
       const full = rows.filter((e) => Object.entries(empty).some(([k, v]) => String(e[k as keyof typeof e] ?? '') !== String(v ?? '')));
       if (full.length) await table.bulkPut(full.map((e) => ({ ...e, ...empty })));
     }
