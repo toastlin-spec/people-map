@@ -8,6 +8,7 @@ const PATHS = {
   gear: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
   sync: <path d="M20 11a8 8 0 00-14.5-4L4 9M4 4v5h5M4 13a8 8 0 0014.5 4L20 15M20 20v-5h-5" />,
   back: <path d="M15 5l-7 7 7 7" />,
+  next: <path d="M9 5l7 7-7 7" />,
   x: <path d="M6 6l12 12M18 6L6 18" />,
   cam: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
   pic: <><rect x="4" y="5" width="16" height="14" rx="1.5" /><path d="M4 16l4.5-4.5 4 4 2.5-2.5 5 5" /></>,

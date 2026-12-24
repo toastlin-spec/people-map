@@ -14,6 +14,7 @@ import { Icon } from './parts/Icon';
 import { InstallHint } from './parts/InstallHint';
 import { aboutOf } from './parts/PersonRow';
 import { SyncBanner } from './parts/SyncBanner';
+import { WeekBanner } from './parts/WeekBanner';
 import { go } from './route';
 import { usePanZoom, type NodeDrag, type View } from './usePanZoom';
 
@@ -173,6 +174,7 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
       </header>
       <InstallHint />
       <SyncBanner />
+      <WeekBanner />
       <div className="map-area">
         <section className="map" ref={box} aria-label="關係圖" onClick={(e) => { if (!(e.target as Element).closest('button')) clear(); }}>
           <div className="map-world" ref={world}>

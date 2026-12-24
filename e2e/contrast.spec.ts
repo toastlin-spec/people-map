@@ -80,7 +80,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await map.getByRole('button', { name: /^陳志明/ }).click();
       await page.waitForTimeout(250);
       await look('小卡', 8);
-      for (const [hash, text] of [['#person-p0', '合併到另一個人'], ['#edit-p0', '刪除人物'], ['#new-person', '怎麼認識的？'], ['#talk-p0', '和陳志明的對話'], ['#record-r1', '修改記錄'], ['#tasks', '報價單'], ['#check', '裝置檢查']]) {
+      for (const [hash, text] of [['#person-p0', '合併到另一個人'], ['#edit-p0', '刪除人物'], ['#new-person', '怎麼認識的？'], ['#talk-p0', '和陳志明的對話'], ['#record-r1', '修改記錄'], ['#tasks', '報價單'], ['#week', '複製成週報'], ['#check', '裝置檢查']]) {
         await page.goto(`/${hash}`);
         await expect(page.getByText(text).first()).toBeVisible();
         await look(hash);
@@ -108,6 +108,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.keyboard.press('Escape');
       await page.goto('/#map');
       await look('地圖的同步提示', 10);
+      await page.clock.setFixedTime(new Date(2026, 11, 25, 16));
+      await page.goto('/#map');
+      await page.reload();
+      await expect(page.getByText('這週的回顧整理好了')).toBeVisible();
+      await look('週五的回顧提醒', 10);
+      await page.goto('/#tasks');
+      await page.getByRole('button', { name: '催一下：報價單' }).click();
+      await look('催一下');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: '修改：報價單' }).click();
+      await look('待辦的重複');
       expect(found).toEqual([]);
     });
   });

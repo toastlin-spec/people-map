@@ -18,6 +18,7 @@ import { SearchScreen } from './ui/SearchScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
 import { resumeSync } from './ui/syncer';
 import { TasksScreen } from './ui/TasksScreen';
+import { WeekScreen } from './ui/WeekScreen';
 
 function useWide(): boolean {
   const query = '(min-width: 1000px)';
@@ -61,6 +62,7 @@ function Main({ route, wide, personId }: { route: Route; wide: boolean; personId
     case 'talk': return <TalkScreen key={route.id} id={route.id!} />;
     case 'search': return <SearchScreen />;
     case 'tasks': return <TasksScreen />;
+    case 'week': return <WeekScreen />;
     case 'settings': return <SettingsScreen />;
     case 'check': return <CheckScreen />;
     default: return <MapScreen wide={wide} personId={personId} />;
@@ -82,7 +84,7 @@ function Shell() {
   return (
     <div className={`app ${bare ? 'bare' : ''}`}>
       {!isForm(route) && <UpdateBar />}
-      {!bare && <NavBar current={main.name} />}
+      {!bare && <NavBar current={main.name === 'week' ? 'tasks' : main.name} />}
       {(wide || !isSide(route)) && <main><Main route={main} wide={wide} personId={isSide(route) ? (route.id ?? null) : null} /></main>}
       {isSide(route) && <aside key={key} role="region" aria-label="人物卡"><Side route={route} /></aside>}
     </div>

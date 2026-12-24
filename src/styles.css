@@ -188,6 +188,22 @@ details[open] summary::before { content: '－'; }
 .search h2 { margin-bottom: 8px; }
 .rows .entry { padding: 12px 0; }
 
+/* 每週回顧 */
+.week-nav { margin: 0 -12px; display: flex; align-items: center; justify-content: space-between; }
+.week-nav strong { font-size: 18px; }
+.icon-btn:disabled { opacity: 0.3; cursor: default; }
+.stats { display: flex; gap: 28px; }
+.stats div { display: flex; flex-direction: column-reverse; }
+.stats dd { margin: 0; font-size: 34px; font-weight: 700; line-height: 1.1; }
+.week h2 { margin-bottom: 6px; font-size: 18px; }
+.week li { min-height: 44px; padding: 8px 0; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
+.week li > :last-child { flex: none; }
+.week li .late { font-weight: 700; }
+.week li a { min-height: 44px; margin: -8px 0; display: flex; align-items: center; }
+.sync-banner.week-banner { padding-right: 4px; background: var(--soft); color: var(--ink); }
+.week-banner p { min-width: 0; }
+.sync-banner.week-banner .btn { color: var(--ink); }
+
 /* 表單 */
 .form { display: grid; gap: 18px; }
 .avatar-field { display: flex; align-items: center; gap: 16px; }

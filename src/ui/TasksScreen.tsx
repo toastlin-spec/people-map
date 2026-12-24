@@ -29,7 +29,7 @@ export function TasksScreen() {
   });
   return (
     <div className="page tasks">
-      <header className="page-head"><h1>待辦</h1></header>
+      <header className="page-head"><h1>待辦</h1><a className="btn plain" href="#week">每週回顧</a></header>
       <OldTodos />
       <div className="tabs">
         {TABS.map(([d, label]) => (
