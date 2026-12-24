@@ -16,21 +16,22 @@ export interface Draft {
   savedAt: number;
 }
 
-const KEY = 'draft';
-let current: Draft | null = null;
+/** 語音記錄用 '' 這一格；從某個人新增對話時，用他的 id，各自保留。 */
+const key = (slot: Id) => (slot ? `draft-${slot}` : 'draft');
+const drafts = new Map<string, Draft>();
 
-export async function loadDraft(): Promise<Draft | null> {
-  current = ((await db.meta.get(KEY))?.value as Draft | undefined) ?? null;
-  return current;
+export async function loadDrafts(): Promise<void> {
+  drafts.clear();
+  for (const m of await db.meta.where('key').startsWith('draft').toArray()) drafts.set(m.key, m.value as Draft);
 }
-export async function saveDraft(d: Draft): Promise<void> {
-  current = d;
-  await db.meta.put({ key: KEY, value: d });
+export async function saveDraft(d: Draft, slot: Id = ''): Promise<void> {
+  drafts.set(key(slot), d);
+  await db.meta.put({ key: key(slot), value: d });
 }
-export async function clearDraft(): Promise<void> {
-  current = null;
-  await db.meta.delete(KEY);
+export async function clearDraft(slot: Id = ''): Promise<void> {
+  drafts.delete(key(slot));
+  await db.meta.delete(key(slot));
 }
 /** 不必等待資料庫；App 啟動時已先讀取。 */
-export const currentDraft = (): Draft | null => current;
-export const hasDraft = (): boolean => current !== null;
+export const currentDraft = (slot: Id = ''): Draft | null => drafts.get(key(slot)) ?? null;
+export const hasDraft = (slot: Id = ''): boolean => drafts.has(key(slot));

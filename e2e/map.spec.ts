@@ -50,7 +50,7 @@ test('說完一段對話後，地圖上的人顯示未完成數量，小卡顯�
   await page.getByRole('button', { name: '儲存' }).click();
   await page.getByRole('link', { name: '回到地圖' }).click();
   await node(page, '阿明，1 件未完成').click();
-  await expect(small(page)).toContainText(/阿明.*今天 14:32.*跟阿明說，下週三前給我報價單/s);
+  await expect(small(page)).toContainText(/阿明.*今天 12\/24（四）14:32.*跟阿明說，下週三前給我報價單/s);
 });
 
 test('圈數和位置：直接認識的在內圈，同事的上司在外圈', async ({ page }) => {
@@ -77,7 +77,7 @@ test('手機：點人後相關的人不變淡、其他人變淡，小卡可以�
   await seed(page, rows);
   await expect(page.getByText('點圓圈看最近的互動')).toBeVisible();
   await node(page, '阿明，2 件未完成').click();
-  await expect(small(page)).toContainText(/阿明.*採購部專員.*今天 14:32.*請他給新機台報價單/s);
+  await expect(small(page)).toContainText(/阿明.*採購部專員.*今天 12\/24（四）14:32.*請他給新機台報價單/s);
   await expect.poll(() => opacity(node(page, 'Lisa'))).toBeLessThan(0.5);
   expect(await Promise.all([/^阿明/, '王副總', '小陳', /^我/].map((n) => opacity(node(page, n))))).toEqual([1, 1, 1, 1]);
   // 沒有掛在樹上的關係，點人時才畫出來

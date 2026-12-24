@@ -3,7 +3,7 @@ import { clearDraft, currentDraft, saveDraft, type Draft } from '../data/draft';
 import { compress, PhotoUnreadable, useBlobUrl } from '../data/photos';
 import { prefs } from '../data/prefs';
 import { remove, saveRecord, type RecordInput, type TaskInput } from '../data/repo';
-import { formatDay, formatMoment, toLocalInput } from '../domain/dates';
+import { formatDay, toLocalInput } from '../domain/dates';
 import { displayName, resolveId } from '../domain/names';
 import type { parseUtterance, Parsed } from '../domain/parse/parse';
 import { directionText } from '../domain/tasks';
@@ -16,6 +16,7 @@ import { Icon } from './parts/Icon';
 import { PersonPicker } from './parts/PersonPicker';
 import { PersonRow } from './parts/PersonRow';
 import { PhotoThumb } from './parts/PhotoThumb';
+import { PersonScreen } from './PersonScreen';
 import { go } from './route';
 import { TaskDialog } from './TaskDialog';
 
@@ -81,22 +82,20 @@ function EditRecord({ id }: { id: Id }) {
   );
 }
 
-function NewRecord() {
-  const heard = useListening();
-  const parse = useParser();
-  const [draft, setDraft] = useState<Draft>(() => currentDraft() ?? blank(heard.phase === 'idle' && prefs.speechFallback ? 'type' : 'listen'));
+/** 寫到一半離開或重新整理，草稿都要在。keep 決定內容值不值得留。 */
+function useDraft(slot: Id, start: () => Draft, keep: (d: Draft) => boolean) {
+  const [draft, setDraft] = useState<Draft>(() => currentDraft(slot) ?? start());
   const closed = useRef(false);
-
-  // 寫到一半離開或重新整理，草稿都要在
-  const latest = useRef(draft);
-  latest.current = draft;
+  const latest = useRef({ draft, keep });
+  latest.current = { draft, keep };
   const storedAt = useRef(0);
   const store = useCallback(() => {
-    const d = latest.current;
-    if (closed.current || d.step === 'listen') return;
+    const { draft: d, keep: ok } = latest.current;
+    if (closed.current) return;
     storedAt.current = performance.now();
-    void (isEmpty(d) ? clearDraft() : saveDraft({ ...d, savedAt: Date.now() }));
-  }, []);
+    if (ok(d)) void saveDraft({ ...d, savedAt: Date.now() }, slot);
+    else if (d.step !== 'listen') void clearDraft(slot);
+  }, [slot]);
   useEffect(() => {
     // 最多每 0.3 秒寫一次，連續輸入時也不會拖到最後才存
     const timer = setTimeout(store, Math.max(0, storedAt.current + 300 - performance.now()));
@@ -111,6 +110,91 @@ function NewRecord() {
       store();
     };
   }, [store]);
+  const close = () => {
+    closed.current = true;
+    void clearDraft(slot);
+  };
+  return { draft, setDraft, close };
+}
+
+/** 從某個人直接新增對話：對象和時間已經填好，寫完就能儲存。 */
+export function TalkScreen({ id }: { id: Id }) {
+  const { people } = useData();
+  const who = resolveId(id, people);
+  const p = people.get(who);
+  if (!p || p.deletedAt || p.isMe) return <PersonScreen id={who} />;
+  return <Talk key={who} who={who} />;
+}
+
+function Talk({ who }: { who: Id }) {
+  const { people } = useData();
+  const parse = useParser();
+  const written = (d: Draft) => !!(d.input.content.trim() || d.input.tasks.length || d.input.photos.length);
+  const { draft, setDraft, close } = useDraft(who, () => {
+    const d = blank('review');
+    return { ...d, input: { ...d.input, personIds: [who] } };
+  }, written);
+  const back = () => (history.length > 1 ? history.back() : go(`#person-${who}`, true));
+  const leave = () => {
+    close();
+    back();
+  };
+
+  /** 說的內容接在後面；聽出的其他人和交辦也帶進來，沒說是誰的就算他的。 */
+  const heard = (text: string) =>
+    setDraft((d) => {
+      const input = { ...d.input, content: append(d.input.content, text) };
+      if (!parse) return { ...d, input };
+      const o = organize({ ...blank('review'), text }, parse(text));
+      const asks = o.asks.filter((a) => !a.candidates.includes(who));
+      const tasks = o.input.tasks.map((t) => (t.personId || asks.some((a) => a.forTask) ? t : { ...t, personId: who }));
+      return { ...d, asks: [...d.asks, ...asks], input: { ...input, personIds: [...new Set([...input.personIds, ...o.input.personIds])], tasks: [...input.tasks, ...tasks] } };
+    });
+
+  return (
+    <Review
+      title={`和${displayName(who, people)}的對話`}
+      draft={draft}
+      onChange={setDraft}
+      onBack={back}
+      onSaved={leave}
+      onDiscard={written(draft) ? leave : undefined}
+      onHeard={heard}
+    />
+  );
+}
+
+/** 在寫的地方直接用說的；文字先顯示在下面，說完才接到內容後面。 */
+function Speak({ onHeard }: { onHeard(text: string): void }) {
+  const { phase, text } = useListening();
+  const latest = useRef(onHeard);
+  latest.current = onHeard;
+  useEffect(() => {
+    if (phase !== 'done') return;
+    if (text) latest.current(text);
+    cancelListening();
+  }, [phase, text]);
+  if (!canSpeak()) return null;
+  if (phase === 'starting' || phase === 'on') {
+    return (
+      <div className="speaking">
+        <p aria-live="polite">{text || (phase === 'on' ? '正在聽…' : '準備麥克風…')}</p>
+        <button className="btn dark" disabled={phase !== 'on'} onClick={stopListening}><Icon name="check" size={20} width={2.5} />說完了</button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <button className="btn outline" onClick={listen}><Icon name="mic" size={20} />用說的</button>
+      {phase === 'failed' && <p className="muted" role="status">語音辨識沒有啟動，請按鍵盤上的麥克風說話，結果相同。</p>}
+    </>
+  );
+}
+
+function NewRecord() {
+  const heard = useListening();
+  const parse = useParser();
+  const { draft, setDraft, close } = useDraft('', () => blank(heard.phase === 'idle' && prefs.speechFallback ? 'type' : 'listen'), (d) => d.step !== 'listen' && !isEmpty(d));
 
   useEffect(() => {
     if (heard.phase === 'failed') {
@@ -124,9 +208,8 @@ function NewRecord() {
     }
   }, [heard, parse]);
 
-  const close = (hash: string) => {
-    closed.current = true;
-    void clearDraft();
+  const leave = (hash: string) => {
+    close();
     go(hash, true);
   };
 
@@ -136,8 +219,9 @@ function NewRecord() {
         draft={draft}
         onChange={setDraft}
         onBack={() => setDraft({ ...draft, step: 'type', text: draft.input.content })}
-        onSaved={(p) => close(`#person-${p}`)}
-        onDiscard={() => close('#map')}
+        onSaved={(p) => leave(`#person-${p}`)}
+        onDiscard={() => leave('#map')}
+        backLabel="返回修改文字"
       />
     );
   }
@@ -151,10 +235,12 @@ function NewRecord() {
       onText={(text) => setDraft({ ...draft, text })}
       onVoice={() => { listen(); setDraft({ ...draft, step: 'listen' }); }}
       onDone={parse && (() => { cancelListening(); setDraft(organize(draft, parse(draft.text))); })}
-      onDiscard={isEmpty(draft) ? undefined : () => close('#map')}
+      onDiscard={isEmpty(draft) ? undefined : () => leave('#map')}
     />
   );
 }
+
+const canSpeak = () => 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
 
 /** 標示認出的人名和期限。 */
 function Marked({ text, parsed }: { text: string; parsed: Parsed | null }) {
@@ -199,7 +285,6 @@ function Listen({ parsed, onType }: { parsed: Parsed | null; onType(): void }) {
 
 function TypeStep(p: { text: string; failed: boolean; onText(t: string): void; onVoice(): void; onDone: (() => void) | null; onDiscard?(): void }) {
   const touch = matchMedia('(pointer: coarse)').matches;
-  const canSpeak = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
   return (
     <div className="page record">
       <header className="page-head">
@@ -218,7 +303,7 @@ function TypeStep(p: { text: string; failed: boolean; onText(t: string): void; o
       </label>
       <button className="btn dark wide" disabled={!p.onDone} onClick={p.onDone ?? undefined}>幫我整理</button>
       <p className="muted">一樣會找出人名、交辦和期限。</p>
-      {canSpeak && <button className="btn plain" onClick={p.onVoice}><Icon name="mic" size={20} />{prefs.speechFallback ? '再試一次語音' : '重新用說的'}</button>}
+      {canSpeak() && <button className="btn plain" onClick={p.onVoice}><Icon name="mic" size={20} />{prefs.speechFallback ? '再試一次語音' : '重新用說的'}</button>}
     </div>
   );
 }
@@ -269,14 +354,17 @@ interface ReviewProps {
   onSaved(firstPerson: Id): void;
   onDiscard?(): void;
   onDelete?(): void;
+  title?: string;
+  backLabel?: string;
+  /** 提供時顯示「用說的」，並一開始就把游標放在內容。 */
+  onHeard?(text: string): void;
 }
 
-function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete }: ReviewProps) {
+function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, backLabel = '返回', onHeard }: ReviewProps) {
   const { people, today } = useData();
   const { input, asks } = draft;
   const [picking, setPicking] = useState(false);
   const [task, setTask] = useState<number | 'new' | null>(null);
-  const [editTime, setEditTime] = useState(false);
   const [busy, setBusy] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -356,11 +444,21 @@ function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete }: Revie
     }
   };
 
+  const whom = (
+    <section aria-label="和誰">
+      <h2 className="label">和誰</h2>
+      <div className="chips">
+        {input.personIds.map((p) => <Chip key={p} id={p} onRemove={() => dropPerson(p)} />)}
+        <button className="chip add" onClick={() => setPicking(true)}><Icon name="plus" size={18} width={2.5} />加人</button>
+      </div>
+    </section>
+  );
+
   return (
     <div className="page record">
       <header className="page-head">
-        <button className="icon-btn" aria-label={onDiscard ? '返回修改文字' : '返回'} onClick={onBack}><Icon name="back" /></button>
-        <h1>{onDelete ? '修改記錄' : '確認這筆記錄'}</h1>
+        <button className="icon-btn" aria-label={backLabel} onClick={onBack}><Icon name="back" /></button>
+        <h1>{title ?? (onDelete ? '修改記錄' : '確認這筆記錄')}</h1>
         {onDiscard && <DiscardButton onYes={onDiscard} />}
       </header>
 
@@ -372,18 +470,23 @@ function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete }: Revie
         </section>
       ))}
 
-      <section aria-label="和誰">
-        <h2 className="label">和誰</h2>
-        <div className="chips">
-          {input.personIds.map((p) => <Chip key={p} id={p} onRemove={() => dropPerson(p)} />)}
-          <button className="chip add" onClick={() => setPicking(true)}><Icon name="plus" size={18} width={2.5} />加人</button>
-        </div>
-      </section>
+      {!onHeard && whom}
 
       <label className="field">
         <span>聊了什麼</span>
-        <textarea rows={3} value={input.content} onChange={(e) => patch({ content: e.target.value })} />
+        <textarea rows={onHeard ? 4 : 3} autoFocus={!!onHeard} value={input.content} onChange={(e) => patch({ content: e.target.value })} />
       </label>
+      {onHeard && <Speak onHeard={onHeard} />}
+
+      <label className="field">
+        <span>日期和時間</span>
+        <input type="datetime-local" value={toLocalInput(input.occurredAt)} onChange={(e) => {
+          const at = new Date(e.target.value).getTime();
+          if (!Number.isNaN(at)) patch({ occurredAt: at });
+        }} />
+      </label>
+
+      {onHeard && whom}
 
       <section aria-label="交辦">
         <h2 className="label">交辦</h2>
@@ -412,18 +515,6 @@ function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete }: Revie
         {busy > 0 && <p className="muted" role="status">正在處理相片…</p>}
         {photoError && <p className="error" role="alert">{photoError}</p>}
       </section>
-
-      {editTime ? (
-        <label className="field">
-          <span>時間</span>
-          <input type="datetime-local" value={toLocalInput(input.occurredAt)} onChange={(e) => {
-            const at = new Date(e.target.value).getTime();
-            if (!Number.isNaN(at)) patch({ occurredAt: at });
-          }} />
-        </label>
-      ) : (
-        <button className="btn plain time" onClick={() => setEditTime(true)}><Icon name="clock" size={20} />{formatMoment(input.occurredAt, today)}，可修改</button>
-      )}
 
       <div className="save-bar">
         {error ? <p className="error" role="alert">{error}</p> : missing && <p className="muted">{missing}</p>}

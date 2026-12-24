@@ -6,6 +6,7 @@ import { relationsOf } from '../domain/relations';
 import { sortTasks } from '../domain/tasks';
 import type { Id, RecordEntity } from '../domain/types';
 import { useData } from './data';
+import { go } from './route';
 import { Avatar, useDeptStyle } from './parts/Avatar';
 import { Icon } from './parts/Icon';
 import { PersonRow } from './parts/PersonRow';
@@ -91,6 +92,7 @@ function Card({ id }: { id: Id }) {
         )}
       </header>
       <div className="person-body">
+        {!p.isMe && <button className="btn dark wide" onClick={() => go(`#talk-${id}`)}><Icon name="plus" size={22} width={2.5} />新增對話</button>}
         {!p.isMe && (
           <Section title="上次往來">
             {last ? <p className="last"><strong>{formatMoment(last.occurredAt, today)}</strong><span>{last.content}</span></p> : <p className="muted">還沒有往來記錄</p>}

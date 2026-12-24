@@ -24,7 +24,7 @@ test('結果分成人物和記錄；看完人物卡返回後，搜尋的字還�
   await page.getByRole('searchbox').fill('採購 眼鏡');
   await expect(page.getByRole('region', { name: '人物' }).getByRole('listitem')).toHaveText([/阿明/]);
   await page.getByRole('searchbox').fill('機台');
-  await expect(page.getByRole('region', { name: '記錄' }).getByRole('listitem')).toHaveText([/今天 14:32.*聊新機台.*阿明/s]);
+  await expect(page.getByRole('region', { name: '記錄' }).getByRole('listitem')).toHaveText([/今天 12\/24（四）14:32.*聊新機台.*阿明/s]);
   await page.getByRole('region', { name: '記錄' }).getByRole('link').click();
   await expect(page.getByRole('heading', { name: '修改記錄' })).toBeVisible();
   await page.goBack();

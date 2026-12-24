@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadDraft } from './data/draft';
+import { loadDrafts } from './data/draft';
 import { loadPrefs } from './data/prefs';
 import { init } from './data/repo';
 import { CheckScreen, returnedFromAuth } from './ui/CheckScreen';
@@ -10,7 +10,7 @@ import { NavBar } from './ui/parts/NavBar';
 import { UpdateBar } from './ui/parts/UpdateBar';
 import { PersonForm } from './ui/PersonForm';
 import { PersonScreen } from './ui/PersonScreen';
-import { RecordScreen } from './ui/RecordScreen';
+import { RecordScreen, TalkScreen } from './ui/RecordScreen';
 import { go, useRoute, type Route } from './ui/route';
 import { SearchScreen } from './ui/SearchScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
@@ -42,6 +42,7 @@ function FormPage({ id }: { id?: string }) {
   );
 }
 
+const isRecord = (r: Route) => r.name === 'record' || r.name === 'talk';
 const isSide = (r: Route) => r.name === 'person' || r.name === 'edit' || r.name === 'new-person';
 
 function Side({ route }: { route: Route }) {
@@ -52,6 +53,7 @@ function Side({ route }: { route: Route }) {
 function Main({ route, wide, personId }: { route: Route; wide: boolean; personId: string | null }) {
   switch (route.name) {
     case 'record': return <RecordScreen key={route.id ?? ''} id={route.id} />;
+    case 'talk': return <TalkScreen key={route.id} id={route.id!} />;
     case 'search': return <SearchScreen />;
     case 'tasks': return <TasksScreen />;
     case 'settings': return <SettingsScreen />;
@@ -64,17 +66,17 @@ function Shell() {
   const route = useRoute();
   const wide = useWide();
   const lastMain = useRef<Route>({ name: 'map' });
-  if (!isSide(route) && route.name !== 'record') lastMain.current = route;
+  if (!isSide(route) && !isRecord(route)) lastMain.current = route;
   const main = isSide(route) ? lastMain.current : route;
 
   // 換畫面時回到最上方；電腦版只換右欄時，左邊不動
   const key = `${route.name}-${route.id ?? ''}`;
   useEffect(() => { if (!wide || !isSide(route)) scrollTo(0, 0); }, [key]);
 
-  const bare = !wide && (route.name === 'edit' || route.name === 'new-person' || route.name === 'record');
+  const bare = !wide && (route.name === 'edit' || route.name === 'new-person' || isRecord(route));
   return (
     <div className={`app ${bare ? 'bare' : ''}`}>
-      {route.name !== 'record' && <UpdateBar />}
+      {!isRecord(route) && <UpdateBar />}
       {!bare && <NavBar current={main.name} />}
       {(wide || !isSide(route)) && <main><Main route={main} wide={wide} personId={isSide(route) ? (route.id ?? null) : null} /></main>}
       {isSide(route) && <aside key={key} role="region" aria-label="人物卡"><Side route={route} /></aside>}
@@ -86,7 +88,7 @@ export function App() {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   useEffect(() => {
     if (returnedFromAuth) go('#check', true);
-    init().then(() => Promise.all([loadDraft(), loadPrefs()])).then(() => setState('ready'), () => setState('failed'));
+    init().then(() => Promise.all([loadDrafts(), loadPrefs()])).then(() => setState('ready'), () => setState('failed'));
   }, []);
   if (state === 'loading') return null;
   if (state === 'failed') {

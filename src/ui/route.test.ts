@@ -7,6 +7,7 @@ it.each([
   ['#new-person', { name: 'new-person' }],
   ['#record', { name: 'record' }],
   ['#record-1a-2b', { name: 'record', id: '1a-2b' }],
+  ['#talk-ming', { name: 'talk', id: 'ming' }],
   ['#person-me', { name: 'person', id: 'me' }],
   ['#person-', { name: 'map' }],
 ])('%s', (hash, route) => expect(parseRoute(hash)).toEqual(route));

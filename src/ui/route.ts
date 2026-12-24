@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
 const NAMES = ['map', 'search', 'record', 'new-person', 'tasks', 'settings', 'check'] as const;
-export type Route = { name: (typeof NAMES)[number]; id?: string } | { name: 'person' | 'edit'; id: string };
+export type Route = { name: (typeof NAMES)[number]; id?: string } | { name: 'person' | 'edit' | 'talk'; id: string };
 
 export function parseRoute(hash: string): Route {
   const h = decodeURIComponent(hash.replace(/^#/, ''));
-  const withId = /^(person|edit|record)-(.+)$/.exec(h);
+  const withId = /^(person|edit|record|talk)-(.+)$/.exec(h);
   if (withId) return { name: withId[1], id: withId[2] } as Route;
   return { name: NAMES.find((n) => n === h) ?? 'map' };
 }

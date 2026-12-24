@@ -33,7 +33,7 @@ test('說一句話、確認、儲存 → 人物卡出現記錄和交辦', async 
   await expect(who(page).getByRole('button', { name: /^移除/ })).toHaveCount(2);
   await expect(page.getByLabel('聊了什麼')).toHaveValue(SENTENCE);
   await expect(page.getByRole('region', { name: '交辦' })).toContainText(/新機台的報價單\s*我交辦給阿明\s*12\/30（三）前/);
-  await expect(page.getByText('今天 14:32')).toBeVisible();
+  await expect(page.getByLabel('日期和時間')).toHaveValue('2026-12-24T14:32');
   await save(page).click();
   await expect(page.getByRole('heading', { name: '陳志明' })).toBeVisible();
   await expect(section(page, '聊過的事')).toContainText(SENTENCE);
@@ -228,8 +228,7 @@ test('可以加多張相片、多項交辦，並修改時間', async ({ page }) 
   await d.getByRole('button', { name: '完成' }).click();
   await expect(page.getByRole('region', { name: '交辦' })).toContainText(/準備簡報\s*王副總交辦給我\s*2027\/1\/8（五）前/);
 
-  await page.getByRole('button', { name: /今天 14:32/ }).click();
-  await page.getByLabel('時間').fill('2026-12-23T09:15');
+  await page.getByLabel('日期和時間').fill('2026-12-23T09:15');
   await save(page).click();
   await expect(section(page, '上次往來')).toContainText('12/23（三）09:15');
   await page.goto('/#person-wang');

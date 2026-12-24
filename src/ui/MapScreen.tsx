@@ -269,15 +269,20 @@ function SmallCard({ id, count }: { id: Id; count: number }) {
         <ul>
           {all.slice(0, RECENT).map((r) => (
             <li key={r.id}>
-              <b>{formatMoment(r.occurredAt, today)}</b>
-              <span className="small-text">{r.content || (r.photoIds.length ? '留下了相片' : '交辦了事情')}</span>
+              <a href={`#record-${r.id}`}>
+                <b>{formatMoment(r.occurredAt, today)}</b>
+                <span className="small-text">{r.content || (r.photoIds.length ? '留下了相片' : '交辦了事情')}</span>
+              </a>
             </li>
           ))}
         </ul>
       ) : <p>還沒有往來記錄</p>}
       {all.length > RECENT && <p><span>還有 {all.length - RECENT} 次更早的互動</span></p>}
       {count > 0 && <p>{count} 件還沒完成</p>}
-      <a className="btn" href={`#person-${id}`}>打開人物卡</a>
+      <div className="row">
+        <button className="btn grow" onClick={() => go(`#talk-${id}`)}><Icon name="plus" size={20} width={2.5} />新增對話</button>
+        <a className="btn outline grow" href={`#person-${id}`}>打開人物卡</a>
+      </div>
     </section>
   );
 }
