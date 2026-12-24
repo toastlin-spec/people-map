@@ -189,6 +189,13 @@ details[open] summary::before { content: '－'; }
 .via { padding-left: 34px; display: grid; gap: 10px; }
 .form-end { display: grid; gap: 10px; }
 
+/* 合併人物 */
+.merge { justify-self: start; margin-left: -12px; }
+.compare { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 15px; }
+.compare th, .compare td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.compare th:first-child { width: 76px; padding-left: 0; color: var(--muted); font-weight: 400; }
+.compare td.dropped { color: var(--muted); text-decoration: line-through; }
+
 /* 新版本提示 */
 .update { position: fixed; z-index: 3; top: calc(8px + env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 440px; margin: 0 auto; padding: 4px 6px 4px 16px; border-radius: 12px; background: var(--yellow); color: #16181d; box-shadow: 0 4px 16px rgb(0 0 0 / 0.25); display: flex; align-items: center; }
 .update p { flex: 1; font-weight: 700; }

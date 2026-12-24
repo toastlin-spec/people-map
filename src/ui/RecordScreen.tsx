@@ -54,12 +54,12 @@ export function RecordScreen({ id }: { id?: Id }) {
 }
 
 function EditRecord({ id }: { id: Id }) {
-  const { records, tasks } = useData();
+  const { people, records, tasks } = useData();
   const [draft, setDraft] = useState<Draft | null>(() => {
     const r = records.find((x) => x.id === id && !x.deletedAt);
     if (!r) return null;
-    const own = tasks.filter((t) => t.recordId === id && !t.deletedAt).map(({ id: tid, personId, direction, content, dueDate }) => ({ id: tid, personId, direction, content, dueDate }));
-    return { step: 'review', text: r.content, asks: [], savedAt: 0, input: { id, occurredAt: r.occurredAt, personIds: r.personIds, content: r.content, tasks: own, photos: r.photoIds.map((p) => ({ id: p })) } };
+    const own = tasks.filter((t) => t.recordId === id && !t.deletedAt).map(({ id: tid, personId, direction, content, dueDate }) => ({ id: tid, personId: resolveId(personId, people), direction, content, dueDate }));
+    return { step: 'review', text: r.content, asks: [], savedAt: 0, input: { id, occurredAt: r.occurredAt, personIds: [...new Set(r.personIds.map((p) => resolveId(p, people)))], content: r.content, tasks: own, photos: r.photoIds.map((p) => ({ id: p })) } };
   });
   if (!draft) {
     return (

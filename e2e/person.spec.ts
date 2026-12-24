@@ -153,3 +153,37 @@ test('手機版不會左右捲動，觸控目標至少 44px', async ({ page, isM
     expect(small, hash).toEqual([]);
   }
 });
+
+test('合併到另一個人：先並列兩人資料確認，合併後記錄和關係都在', async ({ page }) => {
+  const unk = person('unk', { clue: '三樓戴眼鏡', title: '專員' });
+  await seed(page, {
+    person: [person('ming', { name: '陳志明', alias: '阿明' }), wang, unk],
+    record: [record('r1', ['unk'], '電梯裡打過招呼'), record('r2', ['ming', 'unk'], '一起開會')],
+    relation: [relation('boss', 'wang', 'unk')],
+  }, '#person-unk');
+  await card(page).getByRole('button', { name: '合併到另一個人' }).click();
+  await page.getByRole('dialog', { name: '選擇人物' }).getByRole('button', { name: /阿明/ }).click();
+  const d = page.getByRole('dialog', { name: '這兩位是同一個人嗎？' });
+  await expect(d.getByRole('columnheader')).toHaveText(['', '？三樓戴眼鏡', '阿明']);
+  await expect(d.getByRole('row', { name: /職位/ })).toHaveText(/專員/);
+  await d.getByRole('button', { name: '取消' }).click();
+  await expect(card(page).getByRole('heading', { name: '？三樓戴眼鏡' })).toBeVisible();
+
+  await card(page).getByRole('button', { name: '合併到另一個人' }).click();
+  await page.getByRole('dialog', { name: '選擇人物' }).getByRole('button', { name: /阿明/ }).click();
+  await d.getByRole('button', { name: '合併' }).click();
+  await expect(card(page).getByRole('heading', { name: '陳志明' })).toBeVisible();
+  await expect(card(page)).toContainText('三樓戴眼鏡');
+  await expect(section(page, '聊過的事').getByRole('listitem')).toHaveCount(2);
+  await expect(section(page, '關係').getByRole('link')).toHaveText([/王副總\s*上司/]);
+  await section(page, '聊過的事').getByRole('link', { name: /一起開會/ }).click();
+  await expect(page.getByRole('button', { name: '移除阿明' })).toHaveCount(1);
+  await page.goto('/#person-unk');
+  await expect(card(page).getByRole('heading', { name: '陳志明' })).toBeVisible();
+});
+
+test('「我」的卡片沒有合併', async ({ page }) => {
+  await page.goto('/#person-me');
+  await expect(card(page).getByRole('heading', { name: '我' })).toBeVisible();
+  await expect(card(page).getByRole('button', { name: '合併到另一個人' })).toBeHidden();
+});

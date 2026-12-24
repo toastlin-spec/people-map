@@ -60,7 +60,7 @@ export function restore(type: EntityType, id: Id): Promise<void> {
   return db.transaction('rw', table(type), db.task, db.photo, db.meta, async () => {
     const at = (await table(type).get(id))?.deletedAt;
     if (!at) return;
-    await write(type, id, { deletedAt: null });
+    await write(type, id, type === 'person' ? { deletedAt: null, mergedInto: null } : { deletedAt: null });
     if (type !== 'record') return;
     // 只還原跟著記錄一起刪除的，先前單獨刪除的維持刪除
     for (const t of await db.task.where('recordId').equals(id).toArray()) if (t.deletedAt === at) await write('task', t.id, { deletedAt: null });
@@ -99,6 +99,26 @@ export function savePerson(input: PersonInput): Promise<Id> {
     else await insert('person', fields, id);
     if (!old && input.relation) await insert('relation', input.relation(id));
     return id;
+  });
+}
+
+/**
+ * 把 from 併入 into。只改這兩個人；記錄、交辦、關係仍指向舊的 id，
+ * 讀取時沿著 mergedInto 找到合併後的人，另一台裝置稍後同步進來的舊 id 也能正確顯示。
+ */
+export function mergePerson(fromId: Id, intoId: Id): Promise<void> {
+  return db.transaction('rw', db.person, db.meta, async () => {
+    const [from, into] = [await db.person.get(fromId), await db.person.get(intoId)];
+    if (!from || !into || fromId === intoId || from.isMe || from.deletedAt || into.deletedAt) throw new RangeError('這兩個人不能合併');
+    const filled = Object.fromEntries(
+      (['name', 'alias', 'title', 'department', 'extension', 'mobile', 'email', 'avatarPhotoId'] as const).map((k) => [k, into[k] || from[k]]),
+    );
+    await write('person', intoId, {
+      ...filled,
+      clue: [...new Set([into.clue, from.clue].filter(Boolean))].join('、'),
+      tags: [...new Set([...into.tags, ...from.tags])],
+    });
+    await write('person', fromId, { mergedInto: intoId, deletedAt: Date.now() });
   });
 }
 

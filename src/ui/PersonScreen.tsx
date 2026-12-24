@@ -11,6 +11,7 @@ import { Icon } from './parts/Icon';
 import { PersonRow } from './parts/PersonRow';
 import { PhotoThumb } from './parts/PhotoThumb';
 import { TaskRow } from './parts/TaskRow';
+import { MergeDialog } from './MergeDialog';
 import { RelationsDialog } from './RelationsDialog';
 
 function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
@@ -56,6 +57,7 @@ function Card({ id }: { id: Id }) {
   const { people, relations, records, tasks, today } = useData();
   const p = people.get(id)!;
   const [editing, setEditing] = useState(false);
+  const [merging, setMerging] = useState(false);
   const mine = useMemo(() => recordsOf(id, records, people), [id, records, people]);
   const open = useMemo(() => sortTasks(tasks.filter((t) => !t.deletedAt && !t.doneAt && resolveId(t.personId, people) === id)), [id, tasks, people]);
   const links = useMemo(() => relationsOf(id, relations, people), [id, relations, people]);
@@ -116,7 +118,9 @@ function Card({ id }: { id: Id }) {
         {!!photos.length && (
           <Section title="相片"><div className="thumbs">{photos.map((x) => <PhotoThumb key={x} id={x} />)}</div></Section>
         )}
+        {!p.isMe && <button className="btn plain merge" onClick={() => setMerging(true)}>合併到另一個人</button>}
       </div>
+      {merging && <MergeDialog id={id} onClose={() => setMerging(false)} />}
       {editing && <RelationsDialog id={id} title={title} onClose={() => setEditing(false)} />}
     </article>
   );

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatMoment } from '../domain/dates';
 import { layoutMap, type MapNode } from '../domain/layout';
-import { displayName } from '../domain/names';
+import { displayName, resolveId } from '../domain/names';
 import { recordsOf } from '../domain/records';
 import { relationsOf } from '../domain/relations';
 import { openCounts } from '../domain/tasks';
@@ -40,7 +40,7 @@ export function MapScreen({ wide, personId }: { wide: boolean; personId: Id | nu
   const at = useMemo(() => new Map(layout.nodes.map((n) => [n.id, n])), [layout]);
   const badges = useMemo(() => openCounts(tasks, people), [tasks, people]);
 
-  const wanted = wide ? personId : tapped;
+  const wanted = wide ? personId && resolveId(personId, people) : tapped;
   const selected = wanted && wanted !== ME && at.has(wanted) ? wanted : null;
 
   // 亮起：自己、有關係的人，以及一路連回「我」的人
