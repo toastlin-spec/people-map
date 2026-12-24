@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { byId, person } from '../test/factory';
-import { displayName, resolveId } from './names';
+import { avatarChar, displayName, resolveId } from './names';
 
 const ppl = byId(
   person('ming', { name: '陳志明', alias: '阿明' }),
@@ -29,3 +29,5 @@ it('連續合併會走到最後的人', () => expect(resolveId('old', ppl)).toBe
 it('互相合併時不會無限迴圈，且每個起點結果相同', () => {
   expect(resolveId('x', ppl)).toBe(resolveId('y', ppl));
 });
+
+it.each([['阿明', '明'], ['小美', '美'], ['王副總', '王'], ['Lisa', 'L'], ['阿', '阿'], ['？三樓', '？'], ['𠮷田', '𠮷']])('「%s」的圖示字是「%s」', (name, ch) => expect(avatarChar(name)).toBe(ch));

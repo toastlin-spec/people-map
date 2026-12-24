@@ -68,6 +68,40 @@ export function restore(type: EntityType, id: Id): Promise<void> {
   });
 }
 
+export type PersonForm = Pick<Fields<'person'>, 'name' | 'alias' | 'title' | 'department' | 'clue' | 'tags' | 'extension' | 'mobile' | 'email'>;
+export interface PersonInput {
+  id?: Id;
+  fields: Partial<PersonForm>;
+  /** 不提供代表不變，null 代表移除。 */
+  avatar?: PhotoBlobs | null;
+  /** 只用於新增；收到新人物的 id，回傳要一起建立的關係。 */
+  relation?(selfId: Id): Fields<'relation'>;
+}
+
+export function savePerson(input: PersonInput): Promise<Id> {
+  return db.transaction('rw', db.person, db.relation, db.photo, db.blobs, db.meta, async () => {
+    const id = input.id ?? crypto.randomUUID();
+    const old = input.id ? await db.person.get(input.id) : undefined;
+    const fields: Fields<'person'> = {
+      name: '', alias: '', title: '', department: '', clue: '', tags: [], extension: '', mobile: '', email: '',
+      avatarPhotoId: null, isMe: false, mergedInto: null,
+      ...old,
+      ...input.fields,
+    };
+    if (input.avatar !== undefined) {
+      if (fields.avatarPhotoId) await write('photo', fields.avatarPhotoId, { deletedAt: Date.now() });
+      fields.avatarPhotoId = input.avatar ? await insertPhoto(id, input.avatar) : null;
+    }
+    if (!fields.isMe && ![fields.name, fields.alias, fields.clue].some((s) => s.trim()) && !fields.avatarPhotoId) {
+      throw new RangeError('姓名、簡稱、線索、照片至少要有一項');
+    }
+    if (old) await write('person', id, { ...input.fields, avatarPhotoId: fields.avatarPhotoId });
+    else await insert('person', fields, id);
+    if (!old && input.relation) await insert('relation', input.relation(id));
+    return id;
+  });
+}
+
 export interface TaskInput {
   id?: Id;
   personId: Id;

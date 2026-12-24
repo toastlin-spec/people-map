@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { person } from '../test/factory';
-import { departmentColors } from './colors';
+import { departmentColors, textOn } from './colors';
 
 it('依部門首次出現的順序配色，與輸入順序無關；沒有部門用灰色', () => {
   const a = person('a', { department: '採購部', createdAt: 1 });
@@ -16,4 +16,10 @@ it('依部門首次出現的順序配色，與輸入順序無關；沒有部門�
 it('超過 8 個部門時循環使用', () => {
   const m = departmentColors(Array.from({ length: 9 }, (_, i) => person(`p${i}`, { department: `部門${i}`, createdAt: i })));
   expect(m.get('部門8')).toEqual(m.get('部門0'));
+});
+
+it('部門色上的文字用對比較高的顏色', () => {
+  expect(textOn('#f08c00')).toBe('#16181d');
+  expect(textOn('#1864d6')).toBe('#ffffff');
+  expect(textOn('#74a9ff')).toBe('#16181d');
 });

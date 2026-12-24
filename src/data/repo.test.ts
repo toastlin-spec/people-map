@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ME } from '../domain/types';
 import { personFields } from '../test/factory';
 import { db, openDb } from './db';
-import { create, init, remove, restore, saveRecord, update, type RecordInput } from './repo';
+import { create, init, remove, restore, savePerson, saveRecord, update, type RecordInput } from './repo';
 
 let n = 0;
 beforeEach(async () => {
@@ -123,4 +123,28 @@ it('saveRecord 中途失敗時，什麼都沒有寫入', async () => {
   vi.spyOn(db.blobs, 'add').mockRejectedValue(new DOMException('滿了', 'QuotaExceededError'));
   await expect(saveRecord(input({ tasks: [{ personId: 'a', direction: 'byMe', content: 'x', dueDate: null }], photos: [{ blobs: blobs() }] }))).rejects.toThrow();
   expect([await db.record.count(), await db.task.count(), await db.photo.count()]).toEqual([0, 0, 0]);
+});
+
+it('savePerson 一起建立人物、關係和照片', async () => {
+  const id = await savePerson({ fields: { alias: '王副總' }, avatar: blobs('臉'), relation: (self) => ({ fromId: self, toId: 'ming', type: 'boss', customLabel: '' }) });
+  const p = (await db.person.get(id))!;
+  expect(p).toMatchObject({ alias: '王副總', name: '', isMe: false });
+  expect(await (await db.blobs.get(p.avatarPhotoId!))!.full.text()).toBe('臉');
+  expect((await db.photo.get(p.avatarPhotoId!))!.ownerId).toBe(id);
+  expect(await db.relation.toArray()).toMatchObject([{ fromId: id, toId: 'ming', type: 'boss' }]);
+});
+it('savePerson 更換或移除照片時，舊照片標記為刪除；沒提供照片時不變', async () => {
+  const id = await savePerson({ fields: { alias: '阿明' }, avatar: blobs() });
+  const first = (await db.person.get(id))!.avatarPhotoId!;
+  await savePerson({ id, fields: { alias: '阿明', title: '專員' } });
+  expect((await db.person.get(id))!.avatarPhotoId).toBe(first);
+  await savePerson({ id, fields: { alias: '阿明' }, avatar: null });
+  expect((await db.person.get(id))!.avatarPhotoId).toBeNull();
+  expect((await db.photo.get(first))!.deletedAt).not.toBeNull();
+});
+it('姓名、簡稱、線索、照片全空時不能儲存，但「我」可以', async () => {
+  await expect(savePerson({ fields: { name: ' ', title: '專員' } })).rejects.toThrow(RangeError);
+  await savePerson({ id: ME, fields: { title: '專員' } });
+  const id = await savePerson({ fields: {}, avatar: blobs() });
+  await expect(savePerson({ id, fields: {}, avatar: null })).rejects.toThrow(RangeError);
 });

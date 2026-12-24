@@ -25,3 +25,17 @@ export function departmentColors(people: Person[]): Map<string, DeptColor> {
   }
   return out;
 }
+
+const luminance = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/** 墨色或白色，取和背景對比較高的。 */
+export function textOn(background: string): string {
+  const L = luminance(background) + 0.05;
+  return L / (luminance('#16181d') + 0.05) >= 1.05 / L ? '#16181d' : '#ffffff';
+}

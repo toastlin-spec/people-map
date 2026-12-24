@@ -32,6 +32,8 @@ try {
   returned = { error: codeOf(e) };
 }
 
+export const returnedFromAuth = returned !== null;
+
 function loadSaved(): Partial<Record<Key, Result>> {
   try {
     return JSON.parse(localStorage.getItem(SAVED) ?? '{}');
@@ -173,7 +175,7 @@ export function CheckScreen() {
       <button className="btn" onClick={testSpeech}>測試</button>
     ),
     popup: <button className="btn" disabled={noId || !authReady} onClick={() => void testPopup()}>測試</button>,
-    redirect: <button className="btn" disabled={noId} onClick={() => startRedirect('')}>測試</button>,
+    redirect: <button className="btn" disabled={noId} onClick={() => startRedirect('#check')}>測試</button>,
     drive: <button className="btn" disabled={!token || busy} onClick={() => void testDrive()}>測試</button>,
   };
   const hint: Partial<Record<Key, string>> = {
@@ -184,7 +186,7 @@ export function CheckScreen() {
   };
 
   return (
-    <main className="check">
+    <div className="check">
       <h1>裝置檢查</h1>
       <p>由上到下按一次「測試」，最後按「複製結果」傳回來。</p>
       <ul>
@@ -205,6 +207,6 @@ export function CheckScreen() {
       </ul>
       <button className="btn wide" onClick={() => void copy()}>複製結果</button>
       <p role="status">{copied ? '已複製，貼到對話裡就可以了' : ''}</p>
-    </main>
+    </div>
   );
 }

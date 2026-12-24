@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { byId, person, relation } from '../test/factory';
-import { relationsOf } from './relations';
+import { choiceOf, relationFields, relationsOf } from './relations';
 
 const ppl = byId(person('ming'), person('wang'), person('zhang'), person('li'), person('gone', { deletedAt: 1 }),
   person('unk', { deletedAt: 1, mergedInto: 'ming' }));
@@ -29,4 +29,15 @@ it('合併後兩端相同的關係不顯示，重複的只顯示一條', () => {
 });
 it('不含已刪除的關係，也不含對象已刪除的關係', () => {
   expect(labels('ming', relation('friend', 'ming', 'li', { deletedAt: 1 }), relation('friend', 'ming', 'gone'))).toEqual([]);
+});
+
+it.each(['上司', '下屬', '同事', '客戶', '廠商', '朋友', '家人'])('選「%s」建立的關係，從自己看對方就是它', (label) => {
+  const r = relation('friend', 'x', 'y', relationFields('ming', 'li', label));
+  expect(labels('ming', r)).toEqual([['li', label]]);
+  expect(choiceOf('ming', r, ppl)).toBe(label);
+});
+it('自訂關係保留名稱', () => {
+  const r = relation('friend', 'x', 'y', relationFields('ming', 'li', '自訂', '球友'));
+  expect(labels('ming', r)).toEqual([['li', '球友']]);
+  expect(choiceOf('ming', r, ppl)).toBe('自訂');
 });

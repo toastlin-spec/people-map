@@ -13,7 +13,7 @@ async function fakeGis(page: Page, response: object) {
 }
 
 test('離線重新整理仍可開啟', async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('/#check');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.reload();
@@ -21,7 +21,7 @@ test('離線重新整理仍可開啟', async ({ page, context }) => {
 });
 
 test('manifest 可以安裝成主畫面 App', async ({ page, request }) => {
-  await page.goto('/');
+  await page.goto('/#check');
   const href = await page.locator('link[rel=manifest]').getAttribute('href');
   const m = await (await request.get(new URL(href!, page.url()).href)).json();
   expect(m).toMatchObject({ name: '人脈地圖', short_name: '人脈地圖', lang: 'zh-Hant', display: 'standalone', start_url: './' });
@@ -30,12 +30,12 @@ test('manifest 可以安裝成主畫面 App', async ({ page, request }) => {
 });
 
 test('不是從主畫面開啟時會說明怎麼安裝', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#check');
   await expect(row(page, '從主畫面開啟')).toContainText('加入主畫面');
 });
 
 test('拍照：讀得到相片就通過，讀不到就說明', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#check');
   const r = row(page, '拍照');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   await r.locator('input').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
@@ -55,7 +55,7 @@ test('語音：顯示聽到的字', async ({ page }) => {
       abort() {}
     };
   });
-  await page.goto('/');
+  await page.goto('/#check');
   const r = row(page, '語音辨識');
   await r.getByRole('button', { name: '測試' }).click();
   await expect(r).toContainText('今天天氣很好');
@@ -75,7 +75,7 @@ test('彈出視窗授權成功後，可以寫入、讀回、刪除雲端測試�
     if (q.method() === 'GET') return r.fulfill({ body: stored, contentType: 'text/plain; charset=utf-8' });
     return r.fulfill({ status: 204 });
   });
-  await page.goto('/');
+  await page.goto('/#check');
   await expect(row(page, '雲端硬碟').getByRole('button')).toBeDisabled();
   await row(page, '彈出視窗').getByRole('button').click();
   await expect(row(page, '彈出視窗')).toContainText('通過');
@@ -87,14 +87,14 @@ test('彈出視窗授權成功後，可以寫入、讀回、刪除雲端測試�
 
 test('使用者關掉授權視窗時顯示錯誤代碼', async ({ page }) => {
   await fakeGis(page, { error: 'access_denied' });
-  await page.goto('/');
+  await page.goto('/#check');
   await row(page, '彈出視窗').getByRole('button').click();
   await expect(row(page, '彈出視窗')).toContainText('access_denied');
 });
 
 test('沒有勾選雲端硬碟權限時不算通過', async ({ page }) => {
   await fakeGis(page, { access_token: 't', expires_in: 3599, scope: 'openid' });
-  await page.goto('/');
+  await page.goto('/#check');
   await row(page, '彈出視窗').getByRole('button').click();
   await expect(row(page, '彈出視窗')).toContainText('scope-missing');
 });
@@ -106,7 +106,7 @@ test('整頁跳轉授權：帶正確參數、回來後通過，網址與儲存�
     const back = `${sent.searchParams.get('redirect_uri')}#state=${sent.searchParams.get('state')}&access_token=secret-token-2&token_type=Bearer&expires_in=3599&scope=${encodeURIComponent(SCOPE)}`;
     return r.fulfill({ status: 302, headers: { location: back } });
   });
-  await page.goto('/');
+  await page.goto('/#check');
   await row(page, '整頁跳轉').getByRole('button').click();
   await expect(row(page, '整頁跳轉')).toContainText('通過');
   expect(Object.fromEntries(sent.searchParams)).toMatchObject({ client_id: 'test-client', response_type: 'token', scope: SCOPE, redirect_uri: 'http://localhost:4173/' });
@@ -125,7 +125,7 @@ test('state 不符的權杖一律拒絕，並從網址清掉', async ({ page }) 
 test('複製的結果不含權杖', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await fakeGis(page, { access_token: 'secret-token-3', expires_in: 3599, scope: SCOPE });
-  await page.goto('/');
+  await page.goto('/#check');
   await row(page, '彈出視窗').getByRole('button').click();
   await expect(row(page, '彈出視窗')).toContainText('通過');
   await page.getByRole('button', { name: '複製結果' }).click();

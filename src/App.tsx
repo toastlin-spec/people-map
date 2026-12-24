@@ -1,5 +1,91 @@
-import { CheckScreen } from './ui/CheckScreen';
+import { useEffect, useRef, useState } from 'react';
+import { init } from './data/repo';
+import { CheckScreen, returnedFromAuth } from './ui/CheckScreen';
+import { DataProvider, useData } from './ui/data';
+import { MapScreen } from './ui/MapScreen';
+import { Icon } from './ui/parts/Icon';
+import { NavBar } from './ui/parts/NavBar';
+import { PersonForm } from './ui/PersonForm';
+import { PersonScreen } from './ui/PersonScreen';
+import { go, useRoute, type Route } from './ui/route';
+import { SettingsScreen } from './ui/SettingsScreen';
+
+function useWide(): boolean {
+  const query = '(min-width: 1000px)';
+  const [wide, setWide] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const f = () => setWide(m.matches);
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, []);
+  return wide;
+}
+
+function FormPage({ id }: { id?: string }) {
+  const { people } = useData();
+  if (id && (!people.get(id) || people.get(id)!.deletedAt)) return <PersonScreen id={id} />;
+  return (
+    <div className="page">
+      <header className="page-head">
+        <button className="icon-btn" aria-label="返回" onClick={() => (history.length > 1 ? history.back() : go('#map'))}><Icon name="back" /></button>
+        <h1>{id === 'me' ? '編輯自己' : id ? '編輯人物' : '新增人物'}</h1>
+      </header>
+      <PersonForm id={id} onSaved={(saved) => go(`#person-${saved}`, true)} />
+    </div>
+  );
+}
+
+const isSide = (r: Route) => r.name === 'person' || r.name === 'edit' || r.name === 'new-person';
+
+function Side({ route }: { route: Route }) {
+  if (route.name === 'person') return <PersonScreen id={route.id!} />;
+  return <FormPage key={route.id ?? ''} id={route.name === 'edit' ? route.id : undefined} />;
+}
+
+function Main({ route }: { route: Route }) {
+  switch (route.name) {
+    case 'settings': return <SettingsScreen />;
+    case 'check': return <CheckScreen />;
+    default: return <MapScreen />;
+  }
+}
+
+function Shell() {
+  const route = useRoute();
+  const wide = useWide();
+  const lastMain = useRef<Route>({ name: 'map' });
+  if (!isSide(route)) lastMain.current = route;
+  const main = lastMain.current;
+
+  // 換畫面時回到最上方；電腦版只換右欄時，左邊不動
+  const key = `${route.name}-${route.id ?? ''}`;
+  useEffect(() => { if (!wide || !isSide(route)) scrollTo(0, 0); }, [key]);
+
+  const bare = !wide && (route.name === 'edit' || route.name === 'new-person');
+  return (
+    <div className={`app ${bare ? 'bare' : ''}`}>
+      {!bare && <NavBar current={main.name} />}
+      {(wide || !isSide(route)) && <main><Main route={main} /></main>}
+      {isSide(route) && <aside key={key} role="region" aria-label="人物卡"><Side route={route} /></aside>}
+    </div>
+  );
+}
 
 export function App() {
-  return <CheckScreen />;
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  useEffect(() => {
+    if (returnedFromAuth) go('#check', true);
+    init().then(() => setState('ready'), () => setState('failed'));
+  }, []);
+  if (state === 'loading') return null;
+  if (state === 'failed') {
+    return (
+      <main className="page">
+        <h1>無法開啟資料</h1>
+        <p>這個瀏覽器不允許儲存資料。請關閉「無痕瀏覽」，或改用 Safari、Chrome 開啟。</p>
+      </main>
+    );
+  }
+  return <DataProvider><Shell /></DataProvider>;
 }

@@ -17,3 +17,9 @@ export function displayName(id: Id, people: ReadonlyMap<Id, Person>): string {
   if (!p || p.deletedAt) return '已刪除的人';
   return p.alias || p.name || (p.isMe ? '我' : `？${p.clue}`);
 }
+
+/** 圓圈裡的一個字：阿明取「明」，王副總取「王」。 */
+export function avatarChar(name: string): string {
+  const [first = '', second] = Array.from(name);
+  return second && '阿小老'.includes(first) ? second : first.toUpperCase();
+}
