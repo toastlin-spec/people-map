@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, openDb } from '../data/db';
-import { create, init, mergePerson, movePerson, remove, savePerson, saveRecord, update } from '../data/repo';
+import { create, init, mergePerson, movePerson, remove, restore, restoreCopy, savePerson, saveRecord, update } from '../data/repo';
 import { recordsOf } from '../domain/records';
 import type { Base, EntityType } from '../domain/types';
 import { personFields } from '../test/factory';
@@ -16,6 +16,7 @@ class MemoryStore implements CloudStore {
   /** 第幾次呼叫時中斷；after 代表雲端已經處理完才斷線。 */
   breakAt: { call: number; after: boolean } | null = null;
   #n = 0;
+  #t = 0;
   async #step<T>(work: () => T): Promise<T> {
     const hit = this.breakAt?.call === ++this.calls;
     if (hit && !this.breakAt!.after) throw new SyncError('offline');
@@ -26,7 +27,7 @@ class MemoryStore implements CloudStore {
   list = () => this.#step(() => [...this.files].map(([id, f]) => ({ id, name: f.name, modifiedTime: f.modifiedTime })));
   read = (id: string) => this.#step(() => this.files.get(id)!.body);
   write = (name: string, body: Blob, existingId?: string) =>
-    this.#step(() => void this.files.set(existingId ?? `f${++this.#n}`, { name, body, modifiedTime: String(this.#n) }));
+    this.#step(() => void this.files.set(existingId ?? `f${++this.#n}`, { name, body, modifiedTime: String(++this.#t) }));
   remove = (id: string) => this.#step(() => void this.files.delete(id));
   names = () => [...this.files.values()].map((f) => f.name).sort();
 }
@@ -80,7 +81,7 @@ it('兩台各自新增，互相同步後內容完全相同，包括相片', asyn
   // 已經上傳過的相片不會再傳一次
   const before = cloud.calls;
   await sync('手機');
-  expect(cloud.calls - before).toBe(3); // list、讀另一台、寫自己
+  expect(cloud.calls - before).toBe(4); // list、讀另一台、上傳前再 list 一次、寫自己
 });
 
 it('修改同一筆：較新的留下，另一份在 conflictCopy，兩台都看得到', async () => {
@@ -281,4 +282,107 @@ it('相片讀不出來時略過，不影響其他資料；下次再試', async (
   expect(await alive('person')).toHaveLength(2);
   await sync();
   expect(await db.blobs.count()).toBe(1);
+});
+
+/** 兩台都有阿明和一筆有相片的記錄。 */
+async function shared() {
+  const id = await savePerson({ fields: { alias: '阿明' }, avatar: blobs('頭像') });
+  const r = await saveRecord({ occurredAt: 1, personIds: [id], content: '原本', tasks: [{ personId: id, direction: 'byMe', content: '報價單', dueDate: null }], photos: [{ blobs: blobs('白板') }] });
+  await sync();
+  await sync('電腦');
+  return { id, r };
+}
+/** 過了 31 天，兩台都再同步。回傳還在的相片。 */
+async function monthLater() {
+  await sync('手機');
+  await sync('電腦');
+  await sync('手機');
+  const later = Date.now() + KEEP_MS + 86_400_000;
+  vi.spyOn(Date, 'now').mockReturnValue(later);
+  await sync('手機');
+  await sync('電腦');
+  vi.restoreAllMocks();
+  const texts = async (d: string) => ((await dump(d)).blobs as [string, string][]).map(([, t]) => t).sort();
+  const phone = await texts('手機');
+  expect(await texts('電腦')).toEqual(phone);
+  return phone;
+}
+
+describe('還在使用的相片不會被清掉', () => {
+  it('手機刪了記錄，電腦之後又修改：記錄、相片、待辦都回來', async () => {
+    const { r } = await shared();
+    await on('手機');
+    await remove('record', r.id);
+    await sync();
+    await on('電腦');
+    await new Promise((ok) => setTimeout(ok, 2));
+    await update('record', r.id, { content: '電腦改過' });
+    expect(await monthLater()).toEqual(['白板', '頭像']);
+    expect(await alive('record')).toMatchObject([{ content: '電腦改過' }]);
+    expect(await alive('task')).toMatchObject([{ content: '報價單' }]);
+    expect([...cloud.files.values()].filter((f) => f.name.startsWith('photo'))).toHaveLength(2);
+  });
+  it('手機換了照片，電腦之後改了別的欄位：顯示的那張還在', async () => {
+    const { id } = await shared();
+    await on('手機');
+    await savePerson({ id, fields: {}, avatar: blobs('新頭像') });
+    await sync();
+    await on('電腦');
+    await new Promise((ok) => setTimeout(ok, 2));
+    await update('person', id, { title: '經理' });
+    expect(await monthLater()).toContain('頭像');
+  });
+  it('還原被刪除蓋掉的舊版：相片和待辦一起回來', async () => {
+    const { r } = await shared();
+    await on('電腦');
+    await update('record', r.id, { content: '電腦改過' });
+    await sync();
+    await on('手機');
+    await new Promise((ok) => setTimeout(ok, 2));
+    await remove('record', r.id);
+    await sync();
+    const [copy] = await alive('conflictCopy');
+    await restoreCopy(copy.id);
+    expect(await alive('photo')).toHaveLength(2);
+    expect(await alive('task')).toHaveLength(1);
+    expect(await monthLater()).toEqual(['白板', '頭像']);
+  });
+  it('合併後還原，兩個人共用一張照片：其中一個移除，另一個還在', async () => {
+    const x = await savePerson({ fields: { alias: '阿明' }, avatar: blobs('頭像') });
+    const y = await savePerson({ fields: { alias: '小陳' } });
+    await mergePerson(x, y);
+    await restore('person', x);
+    await savePerson({ id: y, fields: {}, avatar: null });
+    expect(await monthLater()).toEqual(['頭像']);
+  });
+});
+
+it('上傳相片時另一台也同步了：上傳前再合併一次，兩邊改的都留著', async () => {
+  const { id } = await shared();
+  await on('手機');
+  await update('person', id, { title: '手機改的' });
+  await note([id], '有相片', ['大相片']);
+  let once = true;
+  const write = cloud.write;
+  cloud.write = async (name, body, existing) => {
+    if (once && name.startsWith('photo')) {
+      once = false;
+      // 手機還在上傳相片，電腦改好並同步完了
+      const phone = db;
+      openDb(`sync-${run}-電腦`);
+      await update('person', id, { title: '電腦改的' });
+      const file = [...cloud.files].find(([, f]) => f.name === `device-${deviceName}.json`)!;
+      const entities: Record<string, unknown> = {};
+      for (const t of TYPES) entities[t] = await db.table(t).toArray();
+      await write(file[1].name, new Blob([JSON.stringify({ schemaVersion: 1, entities })]), file[0]);
+      openDb(phone.name);
+    }
+    return write(name, body, existing);
+  };
+  await on('電腦');
+  const deviceName = (await db.meta.get('deviceId'))!.value as string;
+  await on('手機');
+  expect((await sync()).conflicts).toBe(1);
+  const both = [(await db.person.get(id))!.title, ...(await alive('conflictCopy')).map((c) => ((c as never as { snapshot: { title: string } }).snapshot.title))];
+  expect(both.sort()).toEqual(['手機改的', '電腦改的'].sort());
 });

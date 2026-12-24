@@ -90,6 +90,7 @@ it.each([
   [403, failed('storageQuotaExceeded'), 'quota'],
   [403, failed('insufficientFilePermissions'), 'auth'],
   [404, failed('notFound'), 'unknown'],
+  [403, failed('accessNotConfigured'), 'api-off'],
 ])('%i 回報對應的原因', async (status, body, want) => {
   expect(await code(store([status, body]).read('x'))).toBe(want);
   expect(calls).toHaveLength(1);

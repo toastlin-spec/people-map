@@ -1,5 +1,6 @@
 import { db } from '../data/db';
 import { thumbOf } from '../data/photos';
+import { keepUsedPhotos, reviveTasks } from '../data/repo';
 import type { Base, EntityMap, EntityType, Id } from '../domain/types';
 import { SyncError, type CloudFile, type CloudStore } from './drive';
 import { compareRev, emptySnapshot, keyOf, planMerge, revOf, TYPES, type Rev, type Snapshot } from './merge';
@@ -101,7 +102,7 @@ export const hasUnsynced = async (): Promise<boolean> => (await unsynced(TYPES))
 export const lastSyncAt = async (): Promise<number | null> => ((await db.meta.get(LAST))?.value as number | undefined) ?? null;
 
 function merge(remotes: Snapshot[], own: Snapshot[]): Promise<{ received: number; conflicts: number }> {
-  return db.transaction('rw', [...entityTables(), db.base], async () => {
+  return db.transaction('rw', [...entityTables(), db.base, db.meta], async () => {
     const base = new Map((await db.base.toArray()).map((b): [string, Rev] => [b.key, revOf(b)]));
     const news = new Map<string, Rev>();
     const raise = (key: string, rev: Rev) => {
@@ -117,6 +118,12 @@ function merge(remotes: Snapshot[], own: Snapshot[]): Promise<{ received: number
     for (const b of plan.bases) raise(b.key, b.rev);
     for (const t of TYPES) await db.table(t).bulkPut(plan.puts.filter((p) => p.type === t).map((p) => p.entity));
     await db.conflictCopy.bulkPut(plan.conflicts);
+    // 一台刪了、另一台後來又修改：記錄會回來，跟著刪的待辦和相片也要一起回來
+    for (const { entityType, entityId, snapshot } of plan.conflicts) {
+      const { deletedAt } = snapshot as Base;
+      if (entityType === 'record' && deletedAt && !(await db.record.get(entityId))?.deletedAt) await reviveTasks(entityId, deletedAt);
+    }
+    await keepUsedPhotos();
     await db.base.bulkPut([...news].map(([key, rev]) => ({ key, ...rev })));
     return { received: countItems(plan.puts), conflicts: plan.conflicts.length };
   });
@@ -172,25 +179,38 @@ async function upload(store: CloudStore, name: string, mine: CloudFile[]): Promi
   return sent;
 }
 
+/** 另一台一直在寫時也要停得下來；剩下的下次同步再合併。 */
+const MAX_ROUNDS = 4;
+
 export function runSync(store: CloudStore, onProgress: (p: Progress) => void = () => {}, thumb: (full: Blob) => Promise<Blob> = thumbOf): Promise<SyncResult> {
   return exclusive(async () => {
     const name = `device-${(await db.meta.get('deviceId'))!.value as Id}.json`;
-    const files = await store.list();
-    const mine = files.filter((f) => f.name === name);
-    const others = files.filter((f) => f.name !== name && /^device-.+\.json$/.test(f.name));
-    const doubt = (await db.meta.get(UPLOADING)) ? mine : [];
+    const total = { received: 0, conflicts: 0 };
+    const read = new Map<string, string>();
+    let mine: CloudFile[] = [];
+    // 相片可能傳很久，期間另一台也會同步；上傳自己的檔案前再看一次，有新的就再合併
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const files = await store.list();
+      mine = files.filter((f) => f.name === name);
+      const others = files.filter((f) => f.name !== name && /^device-.+\.json$/.test(f.name) && read.get(f.id) !== f.modifiedTime);
+      if (round && !others.length) break;
+      const doubt = !round && (await db.meta.get(UPLOADING)) ? mine : [];
 
-    // 全部讀完、確認版本都看得懂，才開始寫入
-    const snapshots: (Snapshot | null)[] = [];
-    for (const [done, f] of [...others, ...doubt].entries()) {
-      onProgress({ stage: 'read', done, total: others.length + doubt.length });
-      snapshots.push(await readDevice(store, f));
+      // 全部讀完、確認版本都看得懂，才開始寫入
+      const snapshots: (Snapshot | null)[] = [];
+      for (const [done, f] of [...others, ...doubt].entries()) {
+        onProgress({ stage: 'read', done, total: others.length + doubt.length });
+        snapshots.push(await readDevice(store, f));
+        read.set(f.id, f.modifiedTime);
+      }
+      const ok = (s: Snapshot | null): s is Snapshot => s !== null;
+      const got = await merge(snapshots.slice(0, others.length).filter(ok), snapshots.slice(others.length).filter(ok));
+      total.received += got.received;
+      total.conflicts += got.conflicts;
+      await syncPhotos(store, files, thumb, onProgress);
     }
-    const ok = (s: Snapshot | null): s is Snapshot => s !== null;
-    const { received, conflicts } = await merge(snapshots.slice(0, others.length).filter(ok), snapshots.slice(others.length).filter(ok));
-    await syncPhotos(store, files, thumb, onProgress);
     onProgress({ stage: 'write', done: 0, total: 1 });
     const sent = await upload(store, name, mine);
-    return { received, sent, conflicts };
+    return { ...total, sent };
   });
 }

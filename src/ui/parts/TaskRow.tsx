@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { remove, update } from '../../data/repo';
 import { formatDay } from '../../domain/dates';
 import { displayName, resolveId } from '../../domain/names';
@@ -9,10 +9,13 @@ import { TaskDialog } from '../TaskDialog';
 import { deptStyle } from './Avatar';
 import { Icon } from './Icon';
 
+const valueOf = ({ id, personId, direction, content, dueDate }: Task) => ({ id, personId, direction, content, dueDate });
+
 /** note 說明對象或方向；calendar 為 false 時不顯示「加到日曆」。 */
 export function TaskRow({ task: t, note, calendar = true }: { task: Task; note: string; calendar?: boolean }) {
   const { people, colors, today } = useData();
   const [editing, setEditing] = useState(false);
+  const opened = useRef(valueOf(t));
   const late = overdueDays(t, today);
   const name = displayName(t.personId, people);
   const department = people.get(resolveId(t.personId, people))?.department ?? '';
@@ -22,7 +25,7 @@ export function TaskRow({ task: t, note, calendar = true }: { task: Task; note: 
         <span>{t.doneAt && <Icon name="check" size={18} width={3.5} />}</span>
       </button>
       <div>
-        <button className="task-text" aria-label={`修改：${t.content}`} onClick={() => setEditing(true)}>
+        <button className="task-text" aria-label={`修改：${t.content}`} onClick={() => { opened.current = valueOf(t); setEditing(true); }}>
           <strong>{t.content}</strong>
           <span className="muted">{note}</span>
           {t.dueDate ? (
@@ -37,11 +40,13 @@ export function TaskRow({ task: t, note, calendar = true }: { task: Task; note: 
       </div>
       {editing && (
         <TaskDialog
-          value={{ id: t.id, personId: t.personId, direction: t.direction, content: t.content, dueDate: t.dueDate }}
+          value={opened.current}
           onClose={() => setEditing(false)}
-          onDone={({ personId, direction, content, dueDate }) => {
+          onDone={({ id: _, ...next }) => {
             setEditing(false);
-            void update('task', t.id, { personId, direction, content, dueDate });
+            // 只寫改過的，打開期間同步進來的其他修改才不會被蓋掉
+            const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== opened.current[k as keyof typeof next]));
+            if (Object.keys(changed).length) void update('task', t.id, changed);
           }}
           onDelete={() => void remove('task', t.id)}
         />

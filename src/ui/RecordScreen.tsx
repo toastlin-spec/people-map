@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { clearDraft, currentDraft, saveDraft, type Draft } from '../data/draft';
 import { compress, PhotoUnreadable, useBlobUrl } from '../data/photos';
 import { prefs } from '../data/prefs';
-import { remove, saveRecord, type RecordInput } from '../data/repo';
+import { remove, saveRecord, type OpenedRecord, type RecordInput } from '../data/repo';
 import { today, toLocalInput } from '../domain/dates';
 import { toTask } from '../domain/found';
 import { displayName, resolveId } from '../domain/names';
@@ -20,6 +20,7 @@ import { find, TodoSection, type Before } from './parts/TodoSection';
 import { useParser } from './parser';
 import { PersonScreen } from './PersonScreen';
 import { go } from './route';
+import { useKeep } from './useKeep';
 
 const blank = (step: Draft['step'], text = ''): Draft => ({
   step, text, asks: [], savedAt: 0, input: { occurredAt: Date.now(), personIds: [], content: '', tasks: [], photos: [] },
@@ -49,16 +50,16 @@ export function RecordScreen({ id }: { id?: Id }) {
 
 function EditRecord({ id }: { id: Id }) {
   const { people, records, tasks } = useData();
-  const [before] = useState(() => {
-    const r = records.find((x) => x.id === id);
-    return r && { content: r.content, day: today(new Date(r.occurredAt)) };
-  });
+  const [record] = useState(() => records.find((x) => x.id === id && !x.deletedAt));
+  const [own] = useState(() => tasks.filter((t) => t.recordId === id && !t.deletedAt));
+  const [before] = useState(() => record && { content: record.content, day: today(new Date(record.occurredAt)) });
   const [draft, setDraft] = useState<Draft | null>(() => {
-    const r = records.find((x) => x.id === id && !x.deletedAt);
+    const r = record;
     if (!r) return null;
-    const own = tasks.filter((t) => t.recordId === id && !t.deletedAt).map(({ id: tid, personId, direction, content, dueDate }) => ({ id: tid, personId: resolveId(personId, people), direction, content, dueDate }));
-    return { step: 'review', text: r.content, asks: [], savedAt: 0, input: { id, occurredAt: r.occurredAt, personIds: [...new Set(r.personIds.map((p) => resolveId(p, people)))], content: r.content, tasks: own, photos: r.photoIds.map((p) => ({ id: p })) } };
+    const list = own.map(({ id: tid, personId, direction, content, dueDate }) => ({ id: tid, personId: resolveId(personId, people), direction, content, dueDate }));
+    return { step: 'review', text: r.content, asks: [], savedAt: 0, input: { id, occurredAt: r.occurredAt, personIds: [...new Set(r.personIds.map((p) => resolveId(p, people)))], content: r.content, tasks: list, photos: r.photoIds.map((p) => ({ id: p })) } };
   });
+  const [opened] = useState(() => (draft && record ? { input: draft.input, record, tasks: own } : undefined));
   if (!draft) {
     return (
       <div className="page">
@@ -72,6 +73,7 @@ function EditRecord({ id }: { id: Id }) {
     <Review
       draft={draft}
       before={before}
+      opened={opened}
       onChange={setDraft}
       onBack={() => (history.length > 1 ? history.back() : go('#map'))}
       onSaved={(p) => go(`#person-${p}`, true)}
@@ -83,33 +85,12 @@ function EditRecord({ id }: { id: Id }) {
 /** 寫到一半離開或重新整理，草稿都要在。keep 決定內容值不值得留。 */
 function useDraft(slot: Id, start: () => Draft, keep: (d: Draft) => boolean) {
   const [draft, setDraft] = useState<Draft>(() => currentDraft(slot) ?? start());
-  const closed = useRef(false);
-  const latest = useRef({ draft, keep });
-  latest.current = { draft, keep };
-  const storedAt = useRef(0);
-  const store = useCallback(() => {
-    const { draft: d, keep: ok } = latest.current;
-    if (closed.current) return;
-    storedAt.current = performance.now();
-    if (ok(d)) void saveDraft({ ...d, savedAt: Date.now() }, slot);
-    else if (d.step !== 'listen') void clearDraft(slot);
-  }, [slot]);
-  useEffect(() => {
-    // 最多每 0.3 秒寫一次，連續輸入時也不會拖到最後才存
-    const timer = setTimeout(store, Math.max(0, storedAt.current + 300 - performance.now()));
-    return () => clearTimeout(timer);
-  }, [draft, store]);
-  useEffect(() => {
-    document.addEventListener('visibilitychange', store);
-    addEventListener('pagehide', store);
-    return () => {
-      document.removeEventListener('visibilitychange', store);
-      removeEventListener('pagehide', store);
-      store();
-    };
-  }, [store]);
+  const stop = useKeep(draft, () => {
+    if (keep(draft)) void saveDraft({ ...draft, savedAt: Date.now() }, slot);
+    else if (draft.step !== 'listen') void clearDraft(slot);
+  });
   const close = () => {
-    closed.current = true;
+    stop();
     void clearDraft(slot);
   };
   return { draft, setDraft, close };
@@ -364,9 +345,10 @@ interface ReviewProps {
   onHeard?(text: string): void;
   /** 修改既有記錄時，原本存好的內容和那天的日期。 */
   before?: Before;
+  opened?: OpenedRecord;
 }
 
-function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, backLabel = '返回', onHeard, before }: ReviewProps) {
+function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, backLabel = '返回', onHeard, before, opened }: ReviewProps) {
   const { people } = useData();
   const { parse, ready } = useParser();
   const { input, asks } = draft;
@@ -438,8 +420,19 @@ function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, 
     </label>
   );
 
+  // 正在說的話還沒寫進內容：先不讓儲存，返回時則一起帶走
+  const voice = useListening();
+  const speaking = !!onHeard && (voice.phase === 'starting' || voice.phase === 'on');
+  const back = () => {
+    if (speaking) {
+      if (voice.text) onHeard!(voice.text);
+      cancelListening();
+    }
+    onBack();
+  };
+
   const nothing = !input.content.trim() && !input.tasks.length && !input.photos.length;
-  const missing = asks.length ? '請先選擇是哪一位' : !input.personIds.length ? '請選擇和誰' : found.all.some((t) => !t.personId) ? '有一項待辦還沒選擇對象' : nothing ? '請寫下內容，或加上待辦、相片' : '';
+  const missing = speaking ? '說完請先按「說完了」' : asks.length ? '請先選擇是哪一位' : !input.personIds.length ? '請選擇和誰' : found.all.some((t) => !t.personId) ? '有一項待辦還沒選擇對象' : nothing ? '請寫下內容，或加上待辦、相片' : '';
 
   const save = async () => {
     setSaving(true);
@@ -448,7 +441,7 @@ function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, 
       const { input: now, taken, removed } = latest.current;
       const { all } = find(await ready(), now.content, now.personIds, { tasks: now.tasks, taken, removed }, before);
       if (all.some((t) => !t.personId)) return setSaving(false);
-      const r = await saveRecord({ ...now, tasks: all });
+      const r = await saveRecord({ ...now, tasks: all, opened });
       onSaved(r.personIds[0]);
     } catch (e) {
       const err = e as { name?: string; inner?: { name?: string } };
@@ -471,7 +464,7 @@ function Review({ draft, onChange, onBack, onSaved, onDiscard, onDelete, title, 
   return (
     <div className="page record">
       <header className="page-head">
-        <button className="icon-btn" aria-label={backLabel} onClick={onBack}><Icon name="back" /></button>
+        <button className="icon-btn" aria-label={backLabel} onClick={back}><Icon name="back" /></button>
         <h1>{title ?? (onDelete ? '修改記錄' : '確認這筆記錄')}</h1>
         {onDiscard && <DiscardButton onYes={onDiscard} />}
       </header>

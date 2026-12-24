@@ -87,6 +87,7 @@ const FAILED: Record<FailCode, string> = {
   auth: '需要重新連結 Google',
   quota: '你的 Google 雲端硬碟空間已滿，這台裝置仍可正常使用',
   'newer-version': '另一台裝置的 App 較新，請先更新這台',
+  'api-off': '這個 Google 專案還沒啟用雲端硬碟 API。請照設定說明 B 段第 3 步啟用，過幾分鐘再試',
   busy: '另一個分頁正在同步，請稍後再試',
   unknown: '同步沒有完成，資料都還在這台裝置，請稍後再試',
   popup: 'Google 視窗沒有打開',

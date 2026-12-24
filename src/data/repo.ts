@@ -1,5 +1,6 @@
 import type { Table } from 'dexie';
-import { ME, type Base, type Direction, type EntityMap, type EntityType, type Fields, type Id, type PhotoBlobs, type RecordEntity } from '../domain/types';
+import { revOf } from '../sync/merge';
+import { ME, type Base, type Direction, type EntityMap, type EntityType, type Fields, type Id, type Person, type PhotoBlobs, type RecordEntity, type Task } from '../domain/types';
 import { db } from './db';
 
 const table = <T extends EntityType>(type: T) => db[type] as unknown as Table<EntityMap[T], Id>;
@@ -19,7 +20,8 @@ export async function init(): Promise<void> {
       });
     }
   });
-  await globalThis.navigator?.storage?.persist?.();
+  // 只是請瀏覽器盡量不要清掉資料；不等它回應，才不會因此打不開
+  void Promise.resolve(globalThis.navigator?.storage?.persist?.()).catch(() => {});
 }
 
 async function insert<T extends EntityType>(type: T, fields: Fields<T>, id: Id = crypto.randomUUID()): Promise<EntityMap[T]> {
@@ -36,6 +38,50 @@ async function write<T extends EntityType>(type: T, id: Id, patch: Partial<Entit
   const next = { ...old, ...patch, updatedAt: nextRev(old.updatedAt), deviceId: await deviceId() };
   await table(type).put(next);
   return next;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** 使用中的相片：沒刪除的人和記錄所指到的。 */
+export async function usedPhotos(): Promise<Set<Id>> {
+  const used = new Set<Id>();
+  await db.person.each((p) => { if (!p.deletedAt && p.avatarPhotoId) used.add(p.avatarPhotoId); });
+  await db.record.each((r) => { if (!r.deletedAt) r.photoIds.forEach((id) => used.add(id)); });
+  return used;
+}
+
+/** 合併兩台的修改或還原之後，還在使用的相片可能帶著刪除標記；不拿掉，滿 30 天就會被清除。 */
+export async function keepUsedPhotos(): Promise<void> {
+  const used = await usedPhotos();
+  for (const p of await db.photo.filter((x) => !!x.deletedAt && used.has(x.id)).toArray()) await write('photo', p.id, { deletedAt: null });
+}
+
+/** 記錄回來時，跟著它一起刪除的待辦也回來；先前單獨刪除的維持刪除。 */
+export async function reviveTasks(recordId: Id, at: number): Promise<void> {
+  for (const t of await db.task.where('recordId').equals(recordId).toArray()) if (t.deletedAt === at) await write('task', t.id, { deletedAt: null });
+}
+
+/**
+ * 只寫入表單裡改過的欄位。opened 是打開表單時的內容，之後可能被同步更新過；
+ * 兩邊改了同一欄時用這次的，被蓋掉的那份留成舊版。
+ */
+async function writeChanges<T extends EntityType>(type: T, id: Id, next: Partial<EntityMap[T]>, opened: EntityMap[T]): Promise<EntityMap[T]> {
+  const stored = await table(type).get(id);
+  if (!stored) throw new Error(`找不到 ${type}`);
+  const keys = (Object.keys(next) as (keyof EntityMap[T])[]).filter((k) => !same(next[k], opened[k]));
+  if (!keys.length) return stored;
+  if (keys.some((k) => !same(stored[k], opened[k]) && !same(stored[k], next[k]))) {
+    const now = Date.now();
+    await db.conflictCopy.put({
+      ...revOf(stored), id: `cc-${type}-${id}-${stored.updatedAt}-${stored.deviceId}`, createdAt: now, updatedAt: now, deletedAt: null,
+      entityType: type, entityId: id, snapshot: stored, replacedAt: now,
+    });
+  }
+  const patch = Object.fromEntries(keys.map((k) => [k, next[k]])) as Partial<EntityMap[T]>;
+  // 打開後才被另一台刪除：和同步的規則一樣，較晚的修改會讓它回來
+  const back = stored.deletedAt && !opened.deletedAt ? { deletedAt: null, ...(type === 'person' && { mergedInto: null }) } : {};
+  if (stored.deletedAt && type === 'record' && !opened.deletedAt) await reviveTasks(id, stored.deletedAt);
+  return write(type, id, { ...patch, ...back } as Partial<EntityMap[T]>);
 }
 
 export function create<T extends EntityType>(type: T, fields: Fields<T>): Promise<EntityMap[T]> {
@@ -57,20 +103,20 @@ export function remove(type: EntityType, id: Id): Promise<void> {
 }
 
 export function restore(type: EntityType, id: Id): Promise<void> {
-  return db.transaction('rw', table(type), db.task, db.photo, db.meta, async () => {
+  return db.transaction('rw', [db.person, db.record, table(type), db.task, db.photo, db.meta], async () => {
     const at = (await table(type).get(id))?.deletedAt;
     if (!at) return;
     await write(type, id, type === 'person' ? { deletedAt: null, mergedInto: null } : { deletedAt: null });
-    if (type !== 'record') return;
-    // 只還原跟著記錄一起刪除的，先前單獨刪除的維持刪除
-    for (const t of await db.task.where('recordId').equals(id).toArray()) if (t.deletedAt === at) await write('task', t.id, { deletedAt: null });
-    for (const p of await db.photo.where('ownerId').equals(id).toArray()) if (p.deletedAt === at) await write('photo', p.id, { deletedAt: null });
+    if (type === 'record') await reviveTasks(id, at);
+    await keepUsedPhotos();
   });
 }
 
 export type PersonForm = Pick<Fields<'person'>, 'name' | 'alias' | 'title' | 'department' | 'clue' | 'tags' | 'extension' | 'mobile' | 'email'>;
 export interface PersonInput {
   id?: Id;
+  /** 打開表單時的內容；只寫入和它不同的欄位。 */
+  opened?: Person;
   fields: Partial<PersonForm>;
   /** 不提供代表不變，null 代表移除。 */
   avatar?: PhotoBlobs | null;
@@ -81,7 +127,7 @@ export interface PersonInput {
 }
 
 export function savePerson(input: PersonInput): Promise<Id> {
-  return db.transaction('rw', [db.person, db.relation, db.record, db.task, db.photo, db.blobs, db.meta], async () => {
+  return db.transaction('rw', [db.person, db.relation, db.record, db.task, db.photo, db.blobs, db.conflictCopy, db.meta], async () => {
     const id = input.id ?? crypto.randomUUID();
     const old = input.id ? await db.person.get(input.id) : undefined;
     const fields: Fields<'person'> = {
@@ -91,13 +137,19 @@ export function savePerson(input: PersonInput): Promise<Id> {
       ...input.fields,
     };
     if (input.avatar !== undefined) {
-      if (fields.avatarPhotoId) await write('photo', fields.avatarPhotoId, { deletedAt: Date.now() });
+      const shown = fields.avatarPhotoId;
+      // 合併過的兩個人可能共用同一張，另一個人還在用就不能刪
+      if (shown && !(await db.person.filter((p) => p.id !== id && !p.deletedAt && p.avatarPhotoId === shown).count())) await write('photo', shown, { deletedAt: Date.now() });
       fields.avatarPhotoId = input.avatar ? await insertPhoto(id, input.avatar) : null;
     }
     if (!fields.isMe && ![fields.name, fields.alias, fields.clue].some((s) => s.trim()) && !fields.avatarPhotoId) {
       throw new RangeError('姓名、簡稱、線索、照片至少要有一項');
     }
-    if (old) await write('person', id, { ...input.fields, avatarPhotoId: fields.avatarPhotoId });
+    if (old) {
+      const next = { ...input.fields, ...(input.avatar !== undefined && { avatarPhotoId: fields.avatarPhotoId }) };
+      await writeChanges('person', id, next, input.opened ?? old);
+      await keepUsedPhotos();
+    }
     else await insert('person', fields, id);
     if (!old && input.relation) await insert('relation', input.relation(id));
     const talk = old ? undefined : input.talk?.(id);
@@ -145,11 +197,14 @@ export function clearPlaces(): Promise<void> {
 
 /** 以舊版的內容做一次新的修改，之後同步也會採用它。 */
 export function restoreCopy(copyId: Id): Promise<void> {
-  return db.transaction('rw', [db.person, db.relation, db.record, db.task, db.conflictCopy, db.meta], async () => {
+  return db.transaction('rw', [db.person, db.relation, db.record, db.task, db.photo, db.conflictCopy, db.meta], async () => {
     const copy = await db.conflictCopy.get(copyId);
     if (!copy?.snapshot || copy.deletedAt) return;
     const { id: _, createdAt: _c, updatedAt: _u, deviceId: _d, ...old } = copy.snapshot as Base;
+    const at = (await table(copy.entityType).get(copy.entityId))?.deletedAt;
     await write(copy.entityType, copy.entityId, old);
+    if (at && !old.deletedAt && copy.entityType === 'record') await reviveTasks(copy.entityId, at);
+    await keepUsedPhotos();
     await write('conflictCopy', copyId, { deletedAt: Date.now() });
   });
 }
@@ -175,6 +230,12 @@ export interface RecordInput {
   tasks: TaskInput[];
   photos: { id?: Id; blobs?: PhotoBlobs }[];
 }
+/** 打開修改畫面時的內容，存檔時用來分辨哪些是這次改的。 */
+export interface OpenedRecord {
+  input: RecordInput;
+  record: RecordEntity;
+  tasks: Task[];
+}
 
 /** 相片的圖檔和資料一起寫入；必須在含 photo、blobs、meta 的交易裡呼叫。 */
 async function insertPhoto(ownerId: Id, { full, thumb, width, height }: PhotoBlobs): Promise<Id> {
@@ -194,39 +255,45 @@ export function addTasks(tasks: (TaskInput & { recordId: Id })[]): Promise<void>
   });
 }
 
-export async function saveRecord(input: RecordInput): Promise<RecordEntity> {
+export async function saveRecord(input: RecordInput & { opened?: OpenedRecord }): Promise<RecordEntity> {
+  const { opened } = input;
   const content = input.content.trim();
   if (!input.personIds.length) throw new RangeError('沒有選擇人物');
   if (!content && !input.tasks.length && !input.photos.length) throw new RangeError('內容、交辦、相片至少要有一項');
 
-  return db.transaction('rw', db.record, db.task, db.photo, db.blobs, db.meta, async () => {
+  return db.transaction('rw', [db.person, db.record, db.task, db.photo, db.blobs, db.conflictCopy, db.meta], async () => {
     const id = input.id ?? crypto.randomUUID();
     const deletedAt = Date.now();
+    const stored = input.id ? await db.record.get(input.id) : undefined;
+    if (input.id && !stored) throw new Error('找不到 record');
 
-    const photoIds: Id[] = [];
-    for (const p of input.photos) {
-      if (p.id) photoIds.push(p.id);
-      else if (p.blobs) photoIds.push(await insertPhoto(id, p.blobs));
-    }
-    for (const p of await db.photo.where('ownerId').equals(id).toArray()) {
-      if (!p.deletedAt && !photoIds.includes(p.id)) await write('photo', p.id, { deletedAt });
-    }
+    // 打開後另一台加的相片、待辦不在表單裡，不能當成使用者移除了
+    const shownPhotos = opened?.input.photos.flatMap((p) => p.id ?? []) ?? stored?.photoIds ?? [];
+    const kept = input.photos.flatMap((p) => p.id ?? []);
+    const gone = shownPhotos.filter((p) => !kept.includes(p));
+    const photoIds = [...new Set([...kept, ...(stored?.photoIds ?? [])])].filter((p) => !gone.includes(p));
+    for (const p of input.photos) if (!p.id && p.blobs) photoIds.push(await insertPhoto(id, p.blobs));
+    for (const p of gone) if (!(await db.photo.get(p))?.deletedAt) await write('photo', p, { deletedAt });
 
-    const kept = new Set<Id>();
-    const old = new Map((await db.task.where('recordId').equals(id).toArray()).map((t) => [t.id, t]));
+    const old = new Map((opened?.tasks ?? (await db.task.where('recordId').equals(id).toArray())).map((t) => [t.id, t]));
+    const listed = new Set<Id>();
     for (const { id: taskId, ...f } of input.tasks) {
       const was = taskId ? old.get(taskId) : undefined;
-      if (!was) {
-        kept.add((await insert('task', { ...f, recordId: id, doneAt: null })).id);
-        continue;
+      if (!was) await insert('task', { ...f, recordId: id, doneAt: null });
+      else {
+        listed.add(was.id);
+        const before = opened?.input.tasks.find((t) => t.id === was.id);
+        await writeChanges('task', was.id, f, { ...was, ...before });
       }
-      kept.add(was.id);
-      const changed = (Object.keys(f) as (keyof typeof f)[]).some((k) => f[k] !== was[k]);
-      if (changed) await write('task', was.id, f);
     }
-    for (const t of old.values()) if (!t.deletedAt && !kept.has(t.id)) await write('task', t.id, { deletedAt });
+    for (const t of old.values()) if (!listed.has(t.id) && !(await db.task.get(t.id))?.deletedAt) await write('task', t.id, { deletedAt });
 
-    const fields = { occurredAt: input.occurredAt, personIds: [...new Set(input.personIds)], content, photoIds };
-    return input.id ? write('record', id, fields) : insert('record', fields, id);
+    const fields = { occurredAt: input.occurredAt, personIds: [...new Set(input.personIds)], content };
+    if (!stored) return insert('record', { ...fields, photoIds }, id);
+    // 相片已經合併好，直接和現在存的比，不會誤判成兩邊都改
+    const base: RecordEntity = opened ? { ...opened.record, personIds: opened.input.personIds, photoIds: stored.photoIds } : stored;
+    const saved = await writeChanges('record', id, { ...fields, photoIds }, base);
+    await keepUsedPhotos();
+    return saved;
   });
 }

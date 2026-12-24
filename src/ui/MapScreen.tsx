@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { clearPlaces, movePerson } from '../data/repo';
 import { formatMoment } from '../domain/dates';
 import { carried, layoutMap, type MapNode, type Point } from '../domain/layout';
-import { displayName, resolveId } from '../domain/names';
+import { displayName, resolveId, underName } from '../domain/names';
 import { recordsOf } from '../domain/records';
 import { relationsOf } from '../domain/relations';
 import { openCounts } from '../domain/tasks';
@@ -253,7 +253,7 @@ const NodeButton = memo(function NodeButton({ n, x, y, faded, pressed, held, cou
     : n.kind === 'group' ? `${name}，${n.count} 人`
     : [name, p!.title !== name && p!.title, count && `${count} 件未完成`].filter(Boolean).join('，');
   // 圓圈是照片時，職務改放在姓名下面
-  const under = p && ((p.avatarPhotoId && p.title) || p.department);
+  const under = p && underName(p);
   return (
     <button
       className={`node ${n.kind} ${held ? 'held' : ''}`}

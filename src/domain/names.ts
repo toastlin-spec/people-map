@@ -22,6 +22,14 @@ export function displayName(id: Id, people: ReadonlyMap<Id, Person>): string {
 }
 
 /** 圓圈裡的字：職務，沒填時用簡稱。不和旁邊的名稱重複；沒有可用的就是空字串。 */
+/** 圓圈和姓名已經寫過的字，不再寫一次。 */
+export function underName(p: Person): string {
+  const inCircle = p.avatarPhotoId ? '' : circleText(p);
+  return [p.avatarPhotoId ? p.title : '', p.department].find((s) => s && s !== inCircle && s !== ownName(p)) ?? '';
+}
+/** 部門和職務合成一段，例如「採購部專員」；相同時只寫一次。 */
+export const roleOf = (p: Person): string => (p.department === p.title ? p.title : p.department + p.title);
+
 export function circleText(p: Person): string {
   const name = ownName(p);
   return [p.title, p.alias].find((t) => t && t !== name) ?? '';

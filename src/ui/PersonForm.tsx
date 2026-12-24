@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
+import { clearForm, currentForm, saveForm } from '../data/draft';
 import { compress, PhotoUnreadable, useBlobUrl, usePhotoUrl } from '../data/photos';
 import { remove, savePerson } from '../data/repo';
 import { displayName } from '../domain/names';
 import { relationFields } from '../domain/relations';
-import { ME, type Id, type PhotoBlobs } from '../domain/types';
+import { ME, type Id, type Person, type PhotoBlobs } from '../domain/types';
 import { useData } from './data';
 import { Confirm } from './parts/Dialog';
 import { Icon } from './parts/Icon';
@@ -12,6 +13,7 @@ import { RelationSelect } from './RelationsDialog';
 import { find, TodoSection, type TodoState } from './parts/TodoSection';
 import { useParser } from './parser';
 import { go } from './route';
+import { useKeep } from './useKeep';
 
 const TEXT = [
   { key: 'name', label: '姓名' },
@@ -29,19 +31,55 @@ const MAIN = 5;
 /** 還沒存檔的這個人，在內容和待辦裡先用這個代號。 */
 const SELF = 'new';
 
-export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) {
+/** 表單的全部內容；寫到一半離開也會留著。 */
+interface Kept {
+  f: Record<(typeof TEXT)[number]['key'], string>;
+  tags: string;
+  avatar: PhotoBlobs | null | undefined;
+  via: { on: boolean; id?: Id; choice: string; custom: string };
+  talk: string;
+  todos: TodoState;
+}
+interface FormProps {
+  id?: Id;
+  onSaved(id: Id): void;
+}
+
+export function PersonForm(p: FormProps) {
+  const [round, setRound] = useState(0);
+  return <Form key={round} {...p} onReset={() => setRound(round + 1)} />;
+}
+
+function Form({ id, onSaved, onReset }: FormProps & { onReset(): void }) {
   const { people, colors } = useData();
+  const slot = id ?? SELF;
+  const [kept] = useState(() => currentForm<Kept & { opened?: Person }>(slot));
   const old = id ? people.get(id) : undefined;
-  const [f, setF] = useState(() => Object.fromEntries(TEXT.map(({ key }) => [key, old?.[key] ?? ''])) as Record<(typeof TEXT)[number]['key'], string>);
-  const [tags, setTags] = useState(old?.tags.join('、') ?? '');
-  const [avatar, setAvatar] = useState<PhotoBlobs | null | undefined>(undefined);
+  /** 打開表單時的內容。之後可能被同步更新，存檔時只寫和它不同的欄位。 */
+  const [opened] = useState(() => kept?.opened ?? old);
+  const [start] = useState((): Kept => ({
+    f: Object.fromEntries(TEXT.map(({ key }) => [key, opened?.[key] ?? ''])) as Kept['f'],
+    tags: opened?.tags.join('、') ?? '', avatar: undefined, via: { on: false, choice: '同事', custom: '' }, talk: '', todos: { tasks: [] },
+  }));
+  const [f, setF] = useState((kept ?? start).f);
+  const [tags, setTags] = useState((kept ?? start).tags);
+  const [avatar, setAvatar] = useState((kept ?? start).avatar);
   const [error, setError] = useState('');
-  const [via, setVia] = useState<{ on: boolean; id?: Id; choice: string; custom: string }>({ on: false, choice: '同事', custom: '' });
+  const [via, setVia] = useState((kept ?? start).via);
   const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [talk, setTalk] = useState('');
-  const [todos, setTodos] = useState<TodoState>({ tasks: [] });
+  const [talk, setTalk] = useState((kept ?? start).talk);
+  const [todos, setTodos] = useState((kept ?? start).todos);
+  const now = useMemo((): Kept => ({ f, tags, avatar, via, talk, todos }), [f, tags, avatar, via, talk, todos]);
+  const stop = useKeep(now, () => {
+    const changed = avatar !== undefined || JSON.stringify({ ...now, avatar: undefined }) !== JSON.stringify(start);
+    void (changed ? saveForm(slot, { ...now, opened }) : clearForm(slot));
+  });
+  const close = () => {
+    stop();
+    void clearForm(slot);
+  };
   const { parse, ready } = useParser(id ? undefined : { id: SELF, names: [f.name.trim(), f.alias.trim()].filter(Boolean) });
   const found = useMemo(() => find(parse, talk, [SELF], todos), [parse, talk, todos]);
   const selfName = f.name.trim() || f.alias.trim() || '這個人';
@@ -73,15 +111,16 @@ export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) 
       const { all } = id ? found : find(await ready(), talk, [SELF], todos);
       if (all.some((t) => !t.personId)) return setSaving(false);
       const fields = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()]));
-      onSaved(
-        await savePerson({
-          id,
-          fields: { ...fields, tags: [...new Set(tags.split(/[\s,，、]+/).filter(Boolean))] },
-          avatar,
-          talk: (self) => (talk.trim() || all.length ? { content: talk, tasks: all.map((t) => (t.personId === SELF ? { ...t, personId: self } : t)) } : undefined),
-          relation: (self) => (via.on ? relationFields(via.id!, self, via.choice, via.custom.trim() || '其他') : relationFields(ME, self, '同事')),
-        }),
-      );
+      const saved = await savePerson({
+        id,
+        opened,
+        fields: { ...fields, tags: [...new Set(tags.split(/[\s,，、]+/).filter(Boolean))] },
+        avatar,
+        talk: (self) => (talk.trim() || all.length ? { content: talk, tasks: all.map((t) => (t.personId === SELF ? { ...t, personId: self } : t)) } : undefined),
+        relation: (self) => (via.on ? relationFields(via.id!, self, via.choice, via.custom.trim() || '其他') : relationFields(ME, self, '同事')),
+      });
+      close();
+      onSaved(saved);
     } catch {
       setError('沒有儲存成功，可能是裝置空間不足。內容還在，請再試一次');
       setSaving(false);
@@ -104,6 +143,12 @@ export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) 
   const viaName = via.id ? displayName(via.id, people) : '';
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); if (!empty && !viaMissing && !whoMissing) void save(); }}>
+      {kept && (
+        <div className="kept">
+          <p className="muted">已帶回上次沒存完的內容</p>
+          <button type="button" className="btn plain" onClick={() => { close(); onReset(); }}>捨棄</button>
+        </div>
+      )}
       <div className="avatar-field">
         <label className="avatar-pick">
           {url ? <img src={url} alt="照片" /> : <Icon name="cam" size={32} />}
@@ -162,7 +207,7 @@ export function PersonForm({ id, onSaved }: { id?: Id; onSaved(id: Id): void }) 
           text="和這個人有關的記錄和待辦都會保留，名稱會顯示為「已刪除的人」。"
           action="刪除"
           onNo={() => setDeleting(false)}
-          onYes={() => void remove('person', id!).then(() => go('#map', true))}
+          onYes={() => void remove('person', id!).then(() => { close(); go('#map', true); })}
         />
       )}
     </form>

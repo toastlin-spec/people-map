@@ -1,10 +1,10 @@
-import { displayName } from '../../domain/names';
+import { displayName, roleOf } from '../../domain/names';
 import type { Person } from '../../domain/types';
 import { useData } from '../data';
 import { Avatar } from './Avatar';
 
 /** 名稱下面的一行，例如「阿明，採購部專員」。 */
-export const aboutOf = (p: Person) => [p.name && p.alias !== p.name && p.alias, p.department + p.title].filter(Boolean).join('，');
+export const aboutOf = (p: Person) => [p.name && p.alias !== p.name && p.alias, roleOf(p)].filter(Boolean).join('，');
 
 /** 圖示、名稱和一行說明；外層自行決定是連結或按鈕。 */
 export function PersonRow({ person, note }: { person: Person; note?: string }) {

@@ -312,8 +312,9 @@ details[open] summary::before { content: '－'; }
 .task-card strong { font-size: 18px; }
 .todos .muted { margin-bottom: 8px; }
 .todos > .btn.plain { margin-left: -8px; }
-.check { padding: 8px 0; overflow-wrap: anywhere; }
-.check input { flex: none; }
+.kept { padding: 4px 4px 4px 16px; border-radius: 12px; border: 1.5px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pick-todo { padding: 8px 0; overflow-wrap: anywhere; }
+.pick-todo input { flex: none; }
 .due { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .record section > .btn.plain { margin-left: -8px; }
 .speaking { padding: 14px 16px; border-radius: 12px; background: var(--yellow); color: #16181d; font-size: 18px; font-weight: 700; display: grid; gap: 12px; }

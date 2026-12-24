@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME } from '../domain/types';
 import { personFields } from '../test/factory';
 import { db, openDb } from './db';
@@ -147,4 +147,61 @@ it('姓名、簡稱、線索、照片全空時不能儲存，但「我」可以'
   await savePerson({ id: ME, fields: { title: '專員' } });
   const id = await savePerson({ fields: {}, avatar: blobs() });
   await expect(savePerson({ id, fields: {}, avatar: null })).rejects.toThrow(RangeError);
+});
+
+describe('表單打開後，資料被同步更新了', () => {
+  const copies = async () => (await db.conflictCopy.toArray()).map((c) => c.snapshot as Record<string, unknown>);
+  it('只寫入有改的欄位，另一台新增的不會被蓋掉，也不留舊版', async () => {
+    const id = await savePerson({ fields: { name: '王小美' } });
+    const opened = (await db.person.get(id))!;
+    await update('person', id, { mobile: '0900' });
+    await savePerson({ id, opened, fields: { name: '王小美', mobile: '', extension: '12' } });
+    expect(await db.person.get(id)).toMatchObject({ mobile: '0900', extension: '12' });
+    expect(await copies()).toEqual([]);
+  });
+  it('兩邊改了同一欄：用這次的，被蓋掉的留在舊版', async () => {
+    const id = await savePerson({ fields: { name: '王小美' } });
+    const opened = (await db.person.get(id))!;
+    await update('person', id, { title: '會計' });
+    await savePerson({ id, opened, fields: { name: '王小美', title: '出納' } });
+    expect((await db.person.get(id))!.title).toBe('出納');
+    expect(await copies()).toMatchObject([{ title: '會計' }]);
+  });
+  it('什麼都沒改就不產生新版本；另一台刪掉的人，改了就會回來', async () => {
+    const id = await savePerson({ fields: { name: '王小美' } });
+    const opened = (await db.person.get(id))!;
+    await savePerson({ id, opened, fields: { name: '王小美' } });
+    expect((await db.person.get(id))!.updatedAt).toBe(opened.updatedAt);
+    await remove('person', id);
+    await savePerson({ id, opened, fields: { title: '會計' } });
+    expect(await db.person.get(id)).toMatchObject({ deletedAt: null, title: '會計' });
+  });
+  it('記錄：另一台加的待辦、相片和內容都留著，只套用這次改的', async () => {
+    const id = await savePerson({ fields: { name: '王小美' } });
+    const r = await saveRecord(input({ personIds: [id], content: '原本', tasks: [{ personId: id, direction: 'byMe', content: '報價單', dueDate: null }, { personId: id, direction: 'byMe', content: '合約', dueDate: null }] }));
+    const [t1, t2] = await db.task.where('recordId').equals(r.id).sortBy('content');
+    const form = { id: r.id, occurredAt: r.occurredAt, personIds: r.personIds, content: r.content, photos: [], tasks: [t1, t2].map(({ id: tid, personId, direction, content, dueDate }) => ({ id: tid, personId, direction, content, dueDate })) };
+    const opened = { input: form, record: r, tasks: [t1, t2] };
+    // 另一台：加一項待辦、改內容、改 t1 的期限
+    await create('task', { recordId: r.id, personId: id, direction: 'toMe', content: '另一台加的', dueDate: null, doneAt: null });
+    await update('record', r.id, { content: '另一台改的' });
+    await update('task', t1.id, { dueDate: '2026-12-30' });
+    // 這台：只刪掉 t2、改時間
+    await saveRecord({ ...form, occurredAt: 5, tasks: [form.tasks[0]], opened });
+    expect(await db.record.get(r.id)).toMatchObject({ content: '另一台改的', occurredAt: 5 });
+    const alive = (await db.task.where('recordId').equals(r.id).toArray()).filter((t) => !t.deletedAt);
+    expect(alive.map((t) => [t.content, t.dueDate]).sort()).toEqual([[t1.content, '2026-12-30'], ['另一台加的', null]].sort());
+    expect(await copies()).toEqual([]);
+    await saveRecord({ ...form, content: '這台改的', tasks: [form.tasks[0]], opened });
+    expect((await db.record.get(r.id))!.content).toBe('這台改的');
+    expect(await copies()).toMatchObject([{ content: '另一台改的' }]);
+  });
+});
+
+it('要求保留儲存空間沒有回應或失敗時，照樣啟動', async () => {
+  for (const persist of [() => new Promise<boolean>(() => {}), () => Promise.reject(new Error('no'))]) {
+    vi.stubGlobal('navigator', { storage: { persist } });
+    await expect(Promise.race([init().then(() => 'ok'), new Promise((ok) => setTimeout(ok, 500, '卡住'))])).resolves.toBe('ok');
+  }
+  vi.unstubAllGlobals();
 });

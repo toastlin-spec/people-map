@@ -90,7 +90,7 @@ function OldTodos() {
           <p>勾選要加到待辦的事。之後寫的對話會自動加入。</p>
           <div className="picker">
             {found.map((t, i) => (
-              <label key={i} className="radio check">
+              <label key={i} className="radio pick-todo">
                 <input type="checkbox" checked={!off.has(i)} onChange={() => setOff((s) => { const n = new Set(s); if (!n.delete(i)) n.add(i); return n; })} />
                 <span><strong>{t.content}</strong><br />{directionText(t, displayName(t.personId, people))}{t.dueDate && `，${formatDay(t.dueDate, today)}前`}</span>
               </label>

@@ -1,4 +1,4 @@
-export type SyncErrorCode = 'offline' | 'auth' | 'quota' | 'newer-version' | 'busy' | 'unknown';
+export type SyncErrorCode = 'offline' | 'auth' | 'quota' | 'newer-version' | 'busy' | 'api-off' | 'unknown';
 
 /** message 只放步驟和代碼，絕不含權杖或人脈資料。 */
 export class SyncError extends Error {
@@ -59,7 +59,7 @@ export class DriveStore implements CloudStore {
         await new Promise((ok) => setTimeout(ok, RETRY_MS[tries]));
         continue;
       }
-      const code: SyncErrorCode = wait ? 'unknown' : reason === 'storageQuotaExceeded' ? 'quota' : r.status === 401 || r.status === 403 ? 'auth' : 'unknown';
+      const code: SyncErrorCode = wait ? 'unknown' : reason === 'storageQuotaExceeded' ? 'quota' : reason === 'accessNotConfigured' ? 'api-off' : r.status === 401 || r.status === 403 ? 'auth' : 'unknown';
       throw new SyncError(code, `${step}-${r.status}${reason && `-${reason}`}`);
     }
   }
