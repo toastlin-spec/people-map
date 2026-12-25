@@ -4,7 +4,7 @@ import { GOOGLE_CLIENT_ID } from '../config';
 import { db } from '../data/db';
 import { prefs, setPref } from '../data/prefs';
 import { clearDevice, restore, restoreCopy } from '../data/repo';
-import { formatDay, formatMoment, today as dayOf } from '../domain/dates';
+import { formatDay, formatMoment, formatStamp, today as dayOf } from '../domain/dates';
 import { differences } from '../domain/describe';
 import { displayName, ownName } from '../domain/names';
 import type { ConflictCopy, EntityMap, EntityType, Id } from '../domain/types';
@@ -15,6 +15,7 @@ import { useData } from './data';
 import { Confirm, Dialog } from './parts/Dialog';
 import { InstallHint } from './parts/InstallHint';
 import { explain, prepareSync, startSync, useSync } from './syncer';
+import { checkNow, releasedAt, useUpdate, type CheckState } from './updater';
 
 function DriveSection() {
   const { today } = useData();
@@ -149,6 +150,20 @@ function ClearDevice() {
   );
 }
 
+const CHECKED: { [S in CheckState]?: string } = { checking: '檢查中…', latest: '已經是最新版本', found: '有新版本，請按上方的「更新」', failed: '檢查不到新版本，請確認網路後再試' };
+
+function Version() {
+  const { check } = useUpdate();
+  return (
+    <section aria-label="版本">
+      <h2>版本</h2>
+      <p>{formatStamp(releasedAt)}</p>
+      <button className="btn outline" disabled={check === 'checking'} onClick={() => void checkNow()}>檢查更新</button>
+      {CHECKED[check] && <p role="status">{CHECKED[check]}</p>}
+    </section>
+  );
+}
+
 export function SettingsScreen() {
   const [fallback, setFallback] = useState(prefs.speechFallback);
   return (
@@ -167,6 +182,7 @@ export function SettingsScreen() {
         </section>
       )}
       <ClearDevice />
+      <Version />
     </div>
   );
 }

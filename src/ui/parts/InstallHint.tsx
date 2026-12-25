@@ -24,7 +24,7 @@ export function InstallHint({ always = false }: { always?: boolean }) {
           ? `這裡已經有 ${count} 個人的資料，請先連結 Google 同步，再從主畫面打開並同步，資料就會過去。`
           : `這裡已經有 ${count} 個人的資料，不會自動帶過去。同步功能啟用後，就能先同步再換過去。`)}
       </p>
-      {!always && <button className="btn outline" onClick={() => { void setPref('installSeen', true); setSeen(true); }}>知道了</button>}
+      {!always && <button className="btn outline" onClick={() => void setPref('installSeen', true).then(() => setSeen(true))}>知道了</button>}
     </section>
   );
 }

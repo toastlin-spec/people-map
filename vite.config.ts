@@ -1,9 +1,14 @@
+import { execFileSync } from 'node:child_process';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
+/** 版本用「最後一次改到 App 的時間」；只改文件時不變，才不會叫人更新一樣的東西。 */
+const releasedAt = execFileSync('git', ['log', '-1', '--format=%cI', '--', 'src', 'public', 'index.html', 'package-lock.json', 'vite.config.ts', '.env'], { cwd: import.meta.dirname, encoding: 'utf8' }).trim();
+
 export default defineConfig({
   base: './',
+  define: { __RELEASED_AT__: JSON.stringify(releasedAt) },
   plugins: [
     react(),
     VitePWA({

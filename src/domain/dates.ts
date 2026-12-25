@@ -32,10 +32,13 @@ export const shortDay = (day: string, todayStr: string): string => formatDay(day
 /** 「今天 12/24（四）14:32」或「12/21（一）10:05」。 */
 export function formatMoment(at: number, todayStr: string): string {
   const d = new Date(at);
-  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const day = today(d);
-  return `${day === todayStr ? '今天 ' : ''}${formatDay(day, todayStr)}${time}`;
+  return `${day === todayStr ? '今天 ' : ''}${formatDay(day, todayStr)}${clock(d)}`;
 }
+const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/** 「2026/12/25 14:05」，哪一天看都一樣。 */
+export const formatStamp = (d: Date): string => `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${clock(d)}`;
 
 /** 給 <input type="datetime-local"> 使用。 */
 export function toLocalInput(at: number): string {
